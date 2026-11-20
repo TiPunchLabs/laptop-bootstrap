@@ -1,0 +1,17 @@
+keepassxc:
+  Installed: 2.8.0-1ppa1~noble1
+  Candidate: 2.8.0-1ppa1~noble1
+  Version table:
+ *** 2.8.0-1ppa1~noble1 500
+        500 https://ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu noble/main amd64 Packages
+        100 /var/lib/dpkg/status
+     2.7.6+dfsg.1-1build3 500
+        500 http://us.archive.ubuntu.com/ubuntu noble/universe amd64 Packages
+ii  keepassxc                                      2.8.0-1ppa1~noble1                               amd64        KeePass Cross-Platform Community Edition
+keepassxc-cli 2.8.0
+X-Repolib-Name: keepassxc
+Types: deb
+URIs: https://ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu
+Suites: noble
+Components: main
+Signed-By: /etc/apt/keyrings/keepassxc.gpg

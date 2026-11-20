@@ -1,0 +1,9 @@
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+ii  keepassxc                                      2.7.6+dfsg.1-1build3                             amd64        Cross Platform Password Manager
+2.7.6
+keepassxc:
+  Installed: 2.7.6+dfsg.1-1build3
+  Candidate: 2.7.6+dfsg.1-1build3

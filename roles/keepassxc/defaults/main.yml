@@ -1,0 +1,16 @@
+---
+# Launchpad PPA owner/name: https://launchpad.net/~phoerious/+archive/ubuntu/keepassxc
+keepassxc_ppa_uri: https://ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu
+
+# PPA signing key (Launchpad "PPA for Janek Bevendorff"). The full fingerprint
+# is asserted by apt_keyring, so a key rotation fails loudly instead of silently.
+keepassxc_ppa_key_id: D89C66D0E31FEA2874EBD20561922AB60068FCD6
+keepassxc_ppa_key_url: >-
+  https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x{{ keepassxc_ppa_key_id }}
+keepassxc_ppa_key_path: /etc/apt/keyrings/keepassxc.gpg
+
+# Ubuntu packages that ship the same files as the PPA `keepassxc`. They are
+# removed in the same apt transaction as the PPA install (see tasks/main.yml).
+keepassxc_ubuntu_split_packages:
+  - keepassxc-full
+  - keepassxc-minimal

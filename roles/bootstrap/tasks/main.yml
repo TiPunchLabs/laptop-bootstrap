@@ -184,6 +184,15 @@
   tags:
     - postman-cli
 
+- name: Install KeePassXC from the upstream PPA
+  ansible.builtin.include_role:
+    name: keepassxc
+    apply:
+      tags:
+        - keepassxc
+  tags:
+    - keepassxc
+
 - name: Install Obsidian
   ansible.builtin.include_role:
     name: obsidian
