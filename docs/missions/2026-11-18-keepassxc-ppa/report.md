@@ -1,7 +1,7 @@
 # Report — 2026-11-18-keepassxc-ppa (S3)
 
 Verdict: PARTIAL
-Version: PENDING-SHA
+Version: 511a8fef085d428acc214636e91cea281f01b32c (code commit on feat/keepassxc-ppa; `git diff 0b892c6..511a8fef085d428acc214636e91cea281f01b32c`)
 
 Review 1 F1 is resolved by the owner decision of 2026-11-20 (UPGRADE-POLICY: accept `state: latest`). Reason for PARTIAL: everything the smoke VM (noble) can prove is VERIFIED. The resolute-specific branch (replacing Ubuntu keepassxc-full by the PPA keepassxc) was not executed by Ansible on a resolute machine; it is covered by an apt simulation and a scratch dpkg test only (AC6 partly NOT_VERIFIED, see below). Review by Codex not yet run (AC9).
 
