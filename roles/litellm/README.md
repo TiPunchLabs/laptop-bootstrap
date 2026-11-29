@@ -194,13 +194,30 @@ condition; full plan and recovery table: design §7.
    No `docker compose down` (needs the direnv env, and `-v` would delete the volume).
    A partial failure here is not repaired by hand: run the rollback below.
 4. `make play-litellm`, then again: the second run must report `changed=0`.
-5. After-checks, in this order: row counts of the backup compared with
-   `litellm-db` before any traffic, readiness `db: connected`, then the owner
-   repeats the step 1 checks (Ollama is called from the managed container).
+5. After-checks, in this order. A green role run is **not** enough: readiness
+   proves the DB connection, not the schema or the data. Owner gates:
+   - row counts from the backup (`counts-before.txt`) compared with `litellm-db`
+     **before any traffic** (design §6 counts query, `cmp`);
+   - readiness `db: connected`;
+   - salt and master key equality confirmed (design §5, private terminal);
+   - the step 1 checks again: 8 keys, a virtual key authenticates, one call per
+     provider family (Ollama is called from the managed container), UI login.
+   Keep the maintenance window exclusive until handover: nothing else may start a
+   DB on `litellm_pgdata`.
 6. Route negative tests on loopback (design §8.2, §8.3): every non-public route
-   answers 401/403 without a key, `/docs`, `/redoc`, `/openapi.json` answer 404.
-7. Exposure: see [LAN exposure](#lan-exposure), then the filter checks and a
-   timeout test from another LAN host.
+   answers 401/403 without a key, `/docs`, `/redoc`, `/openapi.json` answer 404
+   (`/` answers the static `"LiteLLM: RUNNING"`).
+7. Gates before any LAN exposure (design §8.3, not covered by the S2 smoke):
+   - MCP OAuth `/register` and `/moyai/connect/exchange` without a key create
+     nothing;
+   - review `/public/litellm_model_cost_map`: on the smoke VM it listed the
+     deployment ids and the Ollama model names (no key); the owner accepts this
+     disclosure or the exposure waits;
+   - measure the login throttle (smoke VM: 429 from the 7th wrong password).
+8. Exposure: see [LAN exposure](#lan-exposure), then the filter checks and a
+   timeout test from another LAN host. The homelab side (Caddy LAN/VPN
+   restriction, external-source 403 test with the logged peer address) is S3 and
+   gates `litellm.internal` (design §9.3).
 
 Any failure from step 3 on: stop and run the rollback.
 

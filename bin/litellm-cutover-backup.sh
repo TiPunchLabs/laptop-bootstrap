@@ -40,7 +40,7 @@ running() { [ "$(docker container inspect -f '{{.State.Running}}' "$1" 2>/dev/nu
 abort() { # every step is checked; success is only claimed after verification
 	trap - ERR
 	set +e
-	docker rm -f "$CHECK" >/dev/null 2>&1
+	docker rm -f -v "$CHECK" >/dev/null 2>&1
 	local db_ok=no app_ok=no
 	docker start "$DB" >/dev/null && db_ready "$DB" && db_ok=yes
 	[ "$db_ok" = yes ] && docker start "$APP" >/dev/null && app_ready && running "$DB" && running "$APP" && app_ok=yes
@@ -68,13 +68,16 @@ docker exec "$DB" psql -U litellm -d litellm -XAtq -c "$COUNTS" >"$B/counts-befo
 docker exec "$DB" pg_dump -U litellm -d litellm -Fc >"$B/litellm.dump.partial" # 2. dump
 [ -s "$B/litellm.dump.partial" ]
 
+# Data on a tmpfs (bounded): the image declares PGDATA as a VOLUME, and an anonymous
+# volume would keep a restored copy of the data after removal. rm -v as well.
 docker run -d --name "$CHECK" --pull never --network none \
+	--tmpfs /var/lib/postgresql/data:rw,size=1g \
 	-e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=litellm -e POSTGRES_DB=litellm "$PG" >/dev/null
 db_ready "$CHECK" # 3. disposable restore
 docker exec -i "$CHECK" pg_restore -U litellm -d litellm --exit-on-error --no-owner <"$B/litellm.dump.partial"
 docker exec "$CHECK" psql -U litellm -d litellm -XAtq -c "$COUNTS" >"$B/counts-restored.txt"
 cmp "$B/counts-before.txt" "$B/counts-restored.txt"
-docker rm -f "$CHECK" >/dev/null
+docker rm -f -v "$CHECK" >/dev/null
 mv "$B/litellm.dump.partial" "$B/litellm.dump"
 
 docker stop -t 60 "$DB"          # 4. cold archive

@@ -98,7 +98,9 @@
 
 # An adopted data directory must match the image's major version: a different
 # major refuses to start or, worse, needs pg_upgrade. Read from the volume with a
-# throwaway container (no network, read-only mount). Fresh volume: no file, no check.
+# throwaway container (no network, read-only mount). Fresh volume: no file, no
+# check. An existing file that cannot be read fails the task (no error swallowed);
+# an empty or malformed one fails the assert below.
 - name: Read the Postgres major version of the data directory
   ansible.builtin.command:
     argv:
@@ -115,7 +117,7 @@
       - sh
       - "{{ litellm_db_image_ref }}"
       - -c
-      - "cat /data/PG_VERSION 2>/dev/null || true"
+      - "if [ -e /data/PG_VERSION ]; then cat /data/PG_VERSION; else echo NO_PG_VERSION; fi"
   register: litellm_pg_version
   changed_when: false
   check_mode: false
@@ -128,12 +130,14 @@
   ansible.builtin.assert:
     that: >-
       litellm_pg_version is skipped
-      or litellm_pg_version.stdout | trim == ''
-      or litellm_pg_version.stdout | trim == litellm_db_major
+      or litellm_pg_version.stdout | trim == 'NO_PG_VERSION'
+      or (litellm_pg_version.stdout | trim is match('^[0-9]+$')
+          and litellm_pg_version.stdout | trim == litellm_db_major)
     fail_msg: >-
-      Volume {{ litellm_db_volume_name }} holds a Postgres
-      {{ litellm_pg_version.stdout | default('') | trim }} data directory, the image
-      is Postgres {{ litellm_db_major }}. Upgrading needs a dump/restore (role README).
+      Volume {{ litellm_db_volume_name }} holds a data directory whose PG_VERSION
+      is "{{ litellm_pg_version.stdout | default('') | trim }}", the image is
+      Postgres {{ litellm_db_major }}. An empty or malformed file is refused too;
+      upgrading needs a dump/restore (role README).
     quiet: true
 
 # recreate: never (default) and no labels managed: an adopted compose volume
@@ -292,8 +296,8 @@
       The {{ litellm_container_name }} container does not run {{ litellm_image_ref }}
       ({{ litellm_version }}).
     quiet: true
-  # No no_log: an assert result holds the expression and the message, never the
-  # container facts it read (those are only in the no_log task above).
+  # Design §11: every task that reads the container's facts carries no_log.
+  no_log: true
   when: not ansible_check_mode
 
 # After the container: the port is back on loopback before the filter goes away.

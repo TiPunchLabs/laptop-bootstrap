@@ -26,7 +26,9 @@ run() {
 	rc=$?
 	state=$(cd "$st/c" && for c in *; do [ -e "$c" ] && printf '%s=%s ' "$c" "$(cat "$c")"; done)
 	state+="files=$(cd "$st/opt" && for f in *; do [ -e "$f" ] && printf '%s,' "$f"; done)"
-	if [ "$rc" = "$want_rc" ] && grep -Eq "$want_out" "$st/out" && [[ $state =~ $want_state ]] &&
+	# No case may leave an anonymous volume behind (restore-check helper, review-3).
+	if [ -d "$st/anon" ]; then state+=" anon=$(cd "$st/anon" && for f in *; do [ -e "$f" ] && printf '%s,' "$f"; done)"; fi
+	if [ "$rc" = "$want_rc" ] && grep -Eq "$want_out" "$st/out" && [[ $state =~ $want_state ]] && [[ $state != *anon=?* ]] &&
 		[ "$(grep -cE '^(ABORT|ROLLBACK_FAILED)' "$st/out")" -le 1 ]; then
 		printf 'PASS %-14s %-18s FAIL=%-26s rc=%s\n' "${script%.sh}" "$scenario" "${fail:--}" "$rc"
 	else
@@ -98,6 +100,21 @@ run litellm-rollback.sh both-files-differ "" 1 '^ROLLBACK_FAILED: both docker-co
 run litellm-rollback.sh no-compose "" 1 '^ROLLBACK_FAILED: no compose file' ''
 run litellm-rollback.sh after-rename compose 1 '^ROLLBACK_FAILED: command failed.*docker compose up -d' ''
 run litellm-rollback.sh after-rename curl 1 '^ROLLBACK_FAILED: readiness did not report db connected' ''
+
+# The anonymous-volume check must bite: a copy of the backup script without the tmpfs
+# mount and without rm -v has to leave the helper's volume behind.
+n=$((n + 1))
+st="$WORK/case$n"
+mkdir -p "$st/c" "$st/v" "$st/opt" "$WORK/mutant"
+setup "$st" compose-running
+sed -e '/--tmpfs \/var\/lib\/postgresql\/data/d' -e 's/docker rm -f -v/docker rm -f/' "$REPO/bin/litellm-cutover-backup.sh" >"$WORK/mutant/backup.sh"
+ST=$st FAIL='' BACKUP_ROOT=$st/bk PATH="$HERE/bin:$PATH" bash "$WORK/mutant/backup.sh" >"$st/out" 2>&1
+if [ -e "$st/anon/litellm-restore-check" ]; then
+	echo "PASS mutant: backup without tmpfs and rm -v leaves the anonymous volume (check bites)"
+else
+	fails=$((fails + 1))
+	echo "FAIL mutant: anonymous-volume check did not detect the leftover"
+fi
 
 echo "$((n - fails))/$n passed"
 [ "$fails" -eq 0 ]
