@@ -19,9 +19,11 @@ umask 077
 mkdir -p "$B"
 chmod 700 "$B"
 
+# Over TCP: the image's first-start init server listens on the socket only and is
+# then shut down; a socket probe can succeed against it (seen on the smoke VM).
 db_ready() { # bounded: 60 x 1 s
 	for _ in $(seq 60); do
-		docker exec "$1" pg_isready -U litellm -d litellm -q && return 0
+		docker exec "$1" pg_isready -h 127.0.0.1 -U litellm -d litellm -q && return 0
 		sleep 1
 	done
 	return 1
@@ -77,10 +79,13 @@ mv "$B/litellm.dump.partial" "$B/litellm.dump"
 
 docker stop -t 60 "$DB"          # 4. cold archive
 if running "$DB"; then false; fi # DB really stopped
+# Root in the helper reads the Postgres files; the archive is then given to the
+# invoking user (0600), who checksums it in step 6 (seen on the smoke VM).
 docker run --rm --pull never --network none --entrypoint sh \
-	-v "$VOL":/data:ro -v "$B":/backup "$PG" -c \
+	-e OWNER="$(id -u):$(id -g)" -v "$VOL":/data:ro -v "$B":/backup "$PG" -c \
 	'set -e; umask 077; tar czf /backup/pgdata.tar.gz.partial -C /data .
    gzip -t /backup/pgdata.tar.gz.partial; tar tzf /backup/pgdata.tar.gz.partial > /dev/null
+   chown "$OWNER" /backup/pgdata.tar.gz.partial
    mv /backup/pgdata.tar.gz.partial /backup/pgdata.tar.gz'
 cp -a /opt/litellm "$B/opt-litellm"                                     # 5. files (.envrc: pass paths only)
 sha256sum "$B/litellm.dump" "$B/pgdata.tar.gz" >"$B/SHA256SUMS.partial" # 6. checksums

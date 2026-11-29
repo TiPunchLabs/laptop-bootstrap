@@ -63,10 +63,10 @@ direnv exec . docker compose up -d
 
 # 5. verify, bounded; success is printed only after every check
 for _ in $(seq 60); do
-	docker exec $OLD_DB pg_isready -U litellm -d litellm -q && break
+	docker exec $OLD_DB pg_isready -h 127.0.0.1 -U litellm -d litellm -q && break
 	sleep 1
 done
-docker exec $OLD_DB pg_isready -U litellm -d litellm -q
+docker exec $OLD_DB pg_isready -h 127.0.0.1 -U litellm -d litellm -q
 ok=no
 for _ in $(seq 90); do
 	curl -fsS -m 2 $READY_URL 2>/dev/null | grep -q '"db":"connected"' && {

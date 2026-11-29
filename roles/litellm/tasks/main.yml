@@ -184,11 +184,13 @@
       POSTGRES_USER: "{{ litellm_db_user }}"
       POSTGRES_PASSWORD: "{{ litellm_db_password }}"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U {{ litellm_db_user }} -d {{ litellm_db_name }}"]
+      # TCP: on a fresh volume the init-time server (socket only) must not count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U {{ litellm_db_user }} -d {{ litellm_db_name }}"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
+  register: litellm_db_container
   no_log: true
 
 # Before the app container: the filter must be in place when the port leaves loopback.
@@ -212,14 +214,16 @@
 
 # Secrets go through the environment (LiteLLM has no _FILE variant): visible to
 # `docker inspect`, i.e. to root and the docker group. no_log: the module returns
-# that environment. restart: Docker does not see a changed bind-mounted file.
+# that environment. restart: Docker does not see a changed bind-mounted file, and
+# LiteLLM creates its schema only at start, so a recreated DB container (e.g. a
+# new volume) needs an app restart too (seen on the smoke VM: 0 tables otherwise).
 - name: Run the LiteLLM container
   community.docker.docker_container:
     name: "{{ litellm_container_name }}"
     image: "{{ litellm_image_ref }}"
     pull: missing
     state: started
-    restart: "{{ litellm_config is changed }}"
+    restart: "{{ litellm_config is changed or litellm_db_container is changed }}"
     restart_policy: unless-stopped
     container_default_behavior: no_defaults
     command: [--config, /app/config.yaml, --port, "{{ litellm_container_port }}"]
