@@ -1,8 +1,8 @@
-# Report — 2026-11-28-litellm-local, step S2 (role implementation, no live change), revision 2
+# Report — 2026-11-28-litellm-local, step S2 (role implementation, no live change), revision 3
 
 Verdict: PASS for the S2 scope. Role, scripts and docs are done; static checks, 29 stub rehearsals and every design §11 smoke case on a disposable VM passed. That includes AC1's second run `changed=0` and the rollback rehearsals R1–R6 on Docker. The mission-level AC2/AC3 need the owner's cutover and S3, which are outside S2.
 
-Version: commit b2cd22816c3de3a286103acd550d2bd453cd19ce (branch feat/litellm-local, local only, not pushed)
+Version: commit 91287772c45b21f1d88740901283faf2768c8b61 (branch feat/litellm-local, local only, not pushed). Reviewed by Codex review-3 at b2cd228 (PASS_WITH_RESERVATIONS); this revision applies correction-brief-3, to be checked by the pilot.
 
 Commits on base 4bdc83a:
 
@@ -11,6 +11,8 @@ Commits on base 4bdc83a:
 - 5032ed7 docs(missions): S2 report rev 1
 - ec90549 test(smoke): VM name per worktree (decision S2-VM)
 - b2cd228 fix(litellm): three defects found on the VM
+- 0f26c0c docs(missions): S2 report rev 2
+- 9128777 fix(litellm): review-3 reservations (correction-brief-3)
 
 ## Executive summary
 
@@ -26,6 +28,30 @@ Commits on base 4bdc83a:
   - three real defects found by those runs and fixed (b2cd228).
 - Live system untouched: no Ansible run against the laptop, no laptop container started or stopped, `/opt/litellm` only read (masked).
 - VMs: the portainer worktree's VM `smoke_default` was left running and untouched. Mine, `smoke-litellm-local_default`, is halted and kept for the S2 review; destroying it is up to the owner.
+
+## Review-3 corrections (9128777)
+
+Diff from b2cd228 to 9128777: 7 files, +248/−129, report excluded.
+
+| Item | Status | Change | Evidence |
+|---|---|---|---|
+| F6 [minor] PG_VERSION read errors swallowed | FIXED | `roles/litellm/tasks/main.yml`: `if [ -e /data/PG_VERSION ]; then cat …; else echo NO_PG_VERSION; fi`, no `\|\| true`. The assert accepts only `NO_PG_VERSION`, or `^[0-9]+$` equal to the image major. | VM, final role: an empty file is refused (`PG_VERSION is ""`); an unreadable file (a directory, since root can read any file) fails the task with `cat: read error: Is a directory`, rc 1; `sixteen` is refused; `15` is refused. All four `changed=0`. A matching volume reruns `changed=0`; a volume with no file initialises, then `changed=0`. Logs `vm-r3-*.log`. |
+| R1 anonymous volume from the restore-check helper | FIXED | `bin/litellm-cutover-backup.sh`: `--tmpfs /var/lib/postgresql/data:rw,size=1g`, plus `docker rm -f -v` on the success and abort paths. Nothing is pruned. | VM: the pinned image declares `{"/var/lib/postgresql/data":{}}`, so the reservation was real; 14 anonymous volumes were already there from earlier runs of the old script. With the fix, anonymous volumes stay 14 → 14 across `BACKUP_OK` and 15 → 15 across `ABORT … VERIFIED running`. My first abort attempt added one through a stray test line of my own (a throwaway container without `-v`), not the script; the clean rerun shows no change. `r3-vm-backup-volumes.txt`, `r3-vm-backup-abort-clean.txt`. Stubs: the test double now models the image VOLUME (created without the tmpfs, removed only by `rm -v`); every case asserts none is left; a mutant copy without the tmpfs and `-v` is detected; 30/30 pass. |
+| R2 no_log on the image assertion | FIXED | `no_log: true` on "Check that LiteLLM runs the pinned image" | VM rerun `changed=0`; 0 stub values in 13 `vm-r3-*.log` |
+| R3 integrity is more than readiness | DOCUMENTED | Role README cutover step 5: owner gates are counts before traffic, salt/master equality, the step 1 checks, and an exclusive maintenance window | — |
+| R4 smoke harness | DOCUMENTED | `docs/guide-smoke-test-vagrant.md`: `make smoke-replay` (community.docker 3.7.0) cannot validate `open_webui`, `portainer` or `litellm`; the host-venv SSH driver is written out, with a target-proof step. No harness upgrade. | — |
+| R5 checks not covered by S2 | DOCUMENTED | Role README cutover step 7 makes these gates before any LAN exposure: OAuth `/register` and `/moyai/connect/exchange`, the cost-map disclosure (owner accepts it or exposure waits), the login throttle. Step 8 points to the S3 external 403 test with the logged peer. | — |
+
+Rerun after the changes:
+
+- yamllint, syntax-check, ansible-lint: exit 0, 0 failures, production profile.
+- `test/litellm/run-rehearsals.sh`: 30/30.
+- pre-commit at commit, gitleaks included: passed.
+
+Not rerun:
+
+- An abort while the restore-check helper is running, on Docker. No cheap injection point; the stub covers it, and the tmpfs means no volume exists to leak.
+- `git diff --check` reports 8 space-before-tab lines in the closed S1 `design.md` Caddy block (review-3). That is the homelab Caddyfile's tab indentation inside a code block, so it is not changed here.
 
 ## S2-VM change (ec90549)
 
@@ -151,7 +177,7 @@ design.md (S1, closed) was not edited; these are recorded here.
 
 ## Repository and infrastructure state
 
-- Branch `feat/litellm-local`, HEAD b2cd228 before this report's commit; 5 commits on 4bdc83a; 26 files, +2183/−3.
+- Branch `feat/litellm-local`, HEAD 9128777 before this report's commit; 7 commits on 4bdc83a; 26 files, +2302/−3.
 - Not pushed, no PR.
 - Untracked, pilot-owned: `mission.md`, `AUDIT.md`, briefs, reviews.
 - Laptop: unchanged.
@@ -167,5 +193,5 @@ design.md (S1, closed) was not edited; these are recorded here.
 
 ## Recommended next action
 
-- Pilot: Codex S2 review of commit b2cd228, including the rollback evidence above and the three fixes (S1-CAP).
+- Pilot: check the correction-brief-3 diff (b2cd228..9128777). No new Codex round unless the diff grows.
 - Owner, after the review: §5 vault procedure, then the cutover go.
