@@ -217,6 +217,13 @@ Your repo contains files owned by root (e.g., from a previous misconfigured boot
 sudo chown -R "$USER:$USER" .
 ```
 
+### "Name `smoke_default` of domain about to create is already taken"
+
+Another checkout's VM holds the name. The main checkout's VM is `smoke_default`; each worktree
+gets its own domain, `smoke-<worktree dir>_default` (`lv.default_prefix` in
+`test/smoke/Vagrantfile`), so worktrees no longer collide. A worktree created before that change
+still uses `smoke_default` until it is rebased.
+
 ### "No space left on device" during box download
 
 QCOW2 images end up under `/var/lib/libvirt/images/`. Check free space there, not in `$HOME`. Clean old smoke-test VMs:

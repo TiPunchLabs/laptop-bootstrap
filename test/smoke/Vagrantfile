@@ -33,6 +33,11 @@ Vagrant.configure("2") do |config|
                           ]
 
   config.vm.provider :libvirt do |lv|
+    # One libvirt domain per checkout: a worktree gets smoke-<dir>_default, so its VM
+    # never collides with another worktree's. The main checkout (laptop-bootstrap)
+    # keeps vagrant-libvirt's default name, smoke_default.
+    checkout = File.basename(REPO_ROOT)
+    lv.default_prefix = "smoke-#{checkout}_" unless checkout == "laptop-bootstrap"
     lv.memory = 4096
     lv.cpus   = 2
     lv.driver = "kvm"
