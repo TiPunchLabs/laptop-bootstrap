@@ -69,7 +69,7 @@ playbook.yml ── hosts: local, become: true
         │         keyring via role apt_keyring, deb822 source, one batched apt install
         └─ include_role, one tag each:                               (PATTERN B)
              libvirt · vagrant · git · docker · open_webui (open-webui) ·
-             portainer (portainer) · devtools ·
+             portainer (portainer) · litellm (litellm, never) · devtools ·
              postman_cli (postman-cli) ·
              obsidian · syncthing · cleanup_legacy (cleanup-legacy, cli-tools) ·
              cli_tools (cli-tools, mise)
@@ -104,7 +104,13 @@ keyring under `/usr/share/keyrings/` is never deleted (README → APT keyrings).
   `portainer-bootstrap` container (`no_log`); the real container never carries it. A
   non-loopback bind needs the mounted volume proven to have an admin, then installs its own filter (unit `portainer-firewall`); this laptop publishes
   `0.0.0.0:9443` for the homelab Caddy only. Ops: `roles/portainer/README.md`.
-- `docker_port_filter`: internal, imported by `open_webui` and `portainer`; one
+- `litellm`: LiteLLM proxy + Postgres as two containers (`litellm`, `litellm-db`) on network
+  `litellm`, images pinned by digest, depends on `docker`. Loopback `127.0.0.1:4000` by
+  default; adopts the volume `litellm_pgdata` on this laptop; a non-loopback bind installs
+  its own filter (unit `litellm-firewall`). Untagged runs skip it (`never`). Owner-run
+  scripts `bin/litellm-cutover-backup.sh` and `bin/litellm-rollback.sh`. Ops:
+  `roles/litellm/README.md`.
+- `docker_port_filter`: internal, imported by `open_webui`, `portainer` and `litellm`; one
   DOCKER-USER chain + boot-time unit per caller. Templates must keep rendering the
   laptop's existing `open-webui-firewall` files byte for byte.
 - `libvirt`, `vagrant` (depends on libvirt), `git`, `docker`, `cli_tools` (mise +

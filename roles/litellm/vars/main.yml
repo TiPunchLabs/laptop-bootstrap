@@ -1,0 +1,15 @@
+---
+# Internal; not meant to be overridden. The LAN filter itself (chain
+# LITELLM-INGRESS, litellm-firewall.service, /usr/local/sbin/litellm-firewall) is
+# installed by the docker_port_filter role, imported from tasks/main.yml.
+litellm_lan_exposed: "{{ litellm_bind_address is not match('^127\\.') }}"
+litellm_container_port: 4000
+# By digest: community.docker cannot resolve name:tag@digest, and a digest
+# reference matches the image already pulled by the compose stack.
+litellm_image_ref: "{{ litellm_image }}@{{ litellm_image_digest }}"
+litellm_db_image_ref: "{{ litellm_db_image }}@{{ litellm_db_image_digest }}"
+litellm_db_major: "{{ litellm_db_version.split('.')[0] }}"
+litellm_config_file: "{{ litellm_config_dir }}/config.yaml"
+# URL the role probes from the host.
+litellm_local_url: >-
+  http://{{ '127.0.0.1' if litellm_bind_address == '0.0.0.0' else litellm_bind_address }}:{{ litellm_host_port }}
