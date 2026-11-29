@@ -1,135 +1,171 @@
-# Report — 2026-11-28-litellm-local, step S2 (role implementation, no live change)
+# Report — 2026-11-28-litellm-local, step S2 (role implementation, no live change), revision 2
 
-Verdict: PARTIAL (S2 code, static checks and stub rehearsals done and verified; the smoke VM cases, including the second-run `changed=0` part of AC1, could not run because another worktree's VM holds the shared VM name)
-Version: commit 9362ec11710552a689a703ca7daca0c196222921 (branch feat/litellm-local, local only)
-Commits: 6c53b11 docs(missions): add the S1 design (design.md sha256 ab3c577d…); 9362ec1 feat(litellm): add the litellm role and cutover scripts
-Base: 4bdc83a (origin/main at worktree creation)
+Verdict: PASS for the S2 scope. Role, scripts and docs are done; static checks, 29 stub rehearsals and every design §11 smoke case on a disposable VM passed. That includes AC1's second run `changed=0` and the rollback rehearsals R1–R6 on Docker. The mission-level AC2/AC3 need the owner's cutover and S3, which are outside S2.
+
+Version: commit b2cd22816c3de3a286103acd550d2bd453cd19ce (branch feat/litellm-local, local only, not pushed)
+
+Commits on base 4bdc83a:
+
+- 6c53b11 docs(missions): S1 design (sha256 ab3c577d…)
+- 9362ec1 feat(litellm): role and scripts
+- 5032ed7 docs(missions): S2 report rev 1
+- ec90549 test(smoke): VM name per worktree (decision S2-VM)
+- b2cd228 fix(litellm): three defects found on the VM
 
 ## Executive summary
 
-- Objective (s2-brief.md): implement role `litellm` per design §4/§11, ship the §6/§7 scripts,
-  docs, checks; no live change.
-- Done:
-  - role `roles/litellm`, wired as tag `litellm` + `never`, with `make play-litellm`;
-  - vault aliases (names only) and the laptop settings in `group_vars/all/vars.yml`;
-  - smoke vault stubs;
-  - `bin/litellm-cutover-backup.sh` and `bin/litellm-rollback.sh`;
-  - a 29-case stub rehearsal suite;
+- Objective: s2-brief.md, plus owner decision S2-VM: a smoke VM name unique per worktree, the portainer VM untouched, and the §11 smoke cases run.
+- Done in revision 1, unchanged:
+  - role `roles/litellm`, include tagged `litellm` + `never`, `make play-litellm`;
+  - vault aliases (names only), laptop settings in group_vars, smoke stubs;
+  - `bin/litellm-cutover-backup.sh`, `bin/litellm-rollback.sh`, and `test/litellm/run-rehearsals.sh` (29 cases);
   - role README, plus README, CLAUDE.md and BACKLOG updates.
-- Verified: yamllint, syntax-check, ansible-lint (production profile), pre-commit including
-  gitleaks, shellcheck and shfmt, 29/29 rehearsals, and the rendered config.yaml semantically equal to
-  `/opt/litellm/config.yaml`.
-- Not done:
-  - Smoke VM cases (§11 smoke 1–9). `vagrant up` refused because `smoke_default` already exists. It is running and belongs to the `portainer` worktree (`laptop-bootstrap-worktrees/portainer/test/smoke/.vagrant`). Not touched.
-  - Real-host `--check`. The role needs the vault (pass), which agents never open, so it is listed for the cutover.
-- Live system: untouched. No Ansible against the host, no container started or stopped,
-  `/opt/litellm` only read (config.yaml, `api_key` fields masked during reading; they are
-  `os.environ/<NAME>` references).
+- New in revision 2:
+  - per-worktree libvirt domain name;
+  - the §11 smoke cases 1–9 run on the VM;
+  - three real defects found by those runs and fixed (b2cd228).
+- Live system untouched: no Ansible run against the laptop, no laptop container started or stopped, `/opt/litellm` only read (masked).
+- VMs: the portainer worktree's VM `smoke_default` was left running and untouched. Mine, `smoke-litellm-local_default`, is halted and kept for the S2 review; destroying it is up to the owner.
 
-## Work performed
+## S2-VM change (ec90549)
 
-Created:
+- `test/smoke/Vagrantfile`: `lv.default_prefix = "smoke-#{checkout}_"` unless the checkout directory is `laptop-bootstrap`. The main checkout keeps vagrant-libvirt's default `smoke_default`.
+- `docs/guide-smoke-test-vagrant.md`: troubleshooting entry for the name collision.
+- Observed: `Name: smoke-litellm-local_default` (vagrant up log); `virsh list --all` showed both domains side by side.
 
-- `roles/litellm/{defaults,vars,meta,tasks}/main.yml`, `roles/litellm/templates/config.yaml.j2`,
-  `roles/litellm/README.md` (README written by a sonnet sub-agent, reviewed by the executor).
-- `bin/litellm-cutover-backup.sh`, `bin/litellm-rollback.sh`: design §6/§7 scripts plus header
-  comments. Test-only env overrides `BACKUP_ROOT` and `LITELLM_COMPOSE_DIR` default to the real
-  paths. shfmt reformatted the indentation only.
-- `test/litellm/run-rehearsals.sh` and test doubles `test/litellm/bin/{docker,curl,direnv,cp,sha256sum,sleep,pgrep}`.
+## How the VM was driven
 
-Modified:
+The VM's distro ansible-core 2.16.3 ships community.docker 3.7.0. Its `docker_container` rejects `pull: missing`, which the existing `open_webui` and `portainer` roles also use ("argument 'pull' ... unable to convert to bool"). The open-webui mission (docs/missions/2026-11-05-open-webui/report.md:83-85) hit the same limit.
 
-- `roles/bootstrap/tasks/main.yml`: include tagged `[litellm, never]` with `apply: tags: [litellm]`.
-- `Makefile`: `play-litellm`.
-- `group_vars/all/vars.yml`:
-  - 8 `vault_litellm_*` aliases with `default('')` (`ui_username` defaults to `admin`);
-  - `litellm_db_volume_name: litellm_pgdata`;
-  - the 11 models;
-  - `litellm_settings`;
-  - exposure lines commented out (loopback until §7 step 7).
-- `test/smoke/Vagrantfile`: dummy `vault_litellm_*` stubs.
-- `README.md`, `CLAUDE.md`, `BACKLOG.md`: Ollama entry extended.
+So `make smoke-replay` cannot run these roles, and the VM was driven from the host venv instead (community.docker 5.0.4, the laptop's version):
 
-Vault: not opened, not edited. "Placeholders" means the `| default('')` aliases. The role fails
-closed until the owner fills the 8 keys (§5 procedure).
+- An rsync copy of the worktree without `.git`, `.venv` and `group_vars/all/vault/`.
+- An inventory where host `local` is the VM over SSH, with the repository's `test/smoke/ansible.cfg`.
+- `-e @stubs.yml`: the same dummy values as the Vagrantfile.
+- `ansible-playbook playbook.yml --tags litellm`.
+- The target was proven first: `ansible local -m command -a hostname` → `laptop-bootstrap-smoke`.
+- The repo inventory, which sets `ansible_connection: local`, was never used.
+- Driver files in the session scratchpad `vmrun/`: `play.sh`, `rb.sh`, `smoke-lib.sh`, `routes.sh`.
+- The VM fixture `/opt/litellm` mirrors the laptop's compose stack: same project, container, volume and network names, dummy `.envrc` values equal to the stubs. direnv and docker-group membership were added on the VM only.
 
-## Deviations from design.md (S1 version ab3c577d)
+## Defects found on Docker and fixed (b2cd228)
 
-| Item | Design | Implementation | Reason |
+| # | Symptom on the VM | Cause | Fix |
 |---|---|---|---|
-| Image references | `name:tag@digest` | `name@digest`; the tag is kept as a variable, asserted and documented | community.docker `parse_repository_tag` splits on `@`, so `name:tag@digest` gives repo `name:tag` and the lookup fails (read in `_api/utils/utils.py:242`, `_common_api.py:419-449`). A digest ref matches the RepoDigests of the images compose already pulled, so no pull is needed on the laptop. |
-| Volume preflight | `docker ps -q` (running containers) | `docker ps --all`: any container, running or stopped, other than `litellm-db` blocks | A stopped container with a restart policy comes back with Docker. This also matches the §7 step-3 invariant (no container left on the volume). Smoke case 3 must remove its initialising container first. |
-| Untagged runs | role in full runs | include tagged `never` (runs only with `--tags litellm`) | Until the vault is filled and the cutover is done, the role fails closed. Without `never`, every untagged `make play` on the laptop would fail. Removing `never` after the cutover is decision S2-NEVER. |
-| Image check assert | `no_log` | no `no_log` on the assert; the `docker_container_info` task keeps `no_log` | An assert result holds the expression and the message, not the facts it read. The failure message stays readable. |
-| Script location | `roles/litellm/files/` or `bin/` | `bin/` (like `bin/open-webui-volume.sh`) | These scripts are owner-run, not deployed by the role. |
-| Pull step | implicit (`pull: missing`) | explicit `docker_image_pull` (`not_present`) of both digests before the preflights | The `PG_VERSION` check runs `--pull never` on the DB image. |
-| DB container | (not specified) | `stop_timeout: 60` | Gives Postgres time for a clean shutdown (checkpoint) on `docker stop`. |
+| D-1 | A role run that switched the volume left the app running against a DB with 0 tables; readiness still said `db: connected` | LiteLLM creates its schema only at start; only the DB container was recreated | Register the DB container; the app's `restart:` is `config changed or DB container changed`. Re-test: 113 tables, 225 migrations, rerun `changed=0` |
+| D-2 | Backup script: `pg_restore ... FATAL: the database system is shutting down` | On a fresh data dir the Postgres image starts a socket-only init server, then stops it; `pg_isready` over the socket succeeded against it | `pg_isready -h 127.0.0.1` in the backup script, the rollback script and the role's DB healthcheck |
+| D-3 | Backup script: `sha256sum: pgdata.tar.gz: Permission denied`, then `ABORT … VERIFIED running` | The root helper container wrote the archive as root 0600 | `chown "$OWNER"` (invoking uid:gid) inside the helper before the final rename |
 
-## Verification and evidence
+D-3 also exercised the F1 fix live: the trap stayed armed through the checksum step and restarted and verified the original stack.
 
-Evidence files are in `/tmp/claude-1000/lb-litellm-evidence/`. Ansible commands ran with the dummy vault password file (workflow §4.1).
+## Smoke evidence (VM, final role unless noted)
 
-| What | Method | Result | Status |
+Evidence is in `/tmp/claude-1000/lb-litellm-evidence/`: `vm-<n>-*.log` for Ansible runs, `vm-*.txt` for state and command output.
+
+| §11 case | What ran | Observed | Status |
 |---|---|---|---|
-| YAML lint | `.venv/bin/yamllint .` | exit 0 | VERIFIED |
-| Syntax | `.venv/bin/ansible-playbook playbook.yml --syntax-check` | exit 0 | VERIFIED |
-| ansible-lint | `.venv/bin/ansible-lint` | exit 0, "0 failure(s), 0 warning(s) in 102 files", profile production (vault "Decryption failed" warning expected) | VERIFIED |
-| pre-commit + gitleaks | `pre-commit run --files <24 staged files>`, and again at both commits | exit 0; Detect hardcoded secrets, detect private key, shfmt, ShellCheck, Ansible-lint, yamllint Passed | VERIFIED |
-| Test doubles lint | — | `test/litellm/bin/*` have no `.sh` suffix, so the shellcheck/shfmt hooks skip them | NOT_VERIFIED (test code only) |
-| Tag gating | `ansible-playbook playbook.yml --list-tasks [--tags litellm]` | tagged: include `TAGS: [litellm, never]` listed; untagged: absent (Open WebUI and Portainer still listed) | VERIFIED |
-| config.yaml equivalence | template rendered in Python with Ansible's `to_nice_yaml`, `yaml.safe_load` compared with `/opt/litellm/config.yaml` | EQUAL | VERIFIED |
-| `no_log` on secret tasks (§11) | parse tasks, flag every task referencing `litellm_(master\|salt\|db\|ui)_` or `litellm_provider_env` | all 3 flagged tasks carry `no_log` (secrets assert, db container, app container) | VERIFIED |
-| Filter parameters (§11) | read `tasks/main.yml` | the complete set is passed (name, chain, label, owner_role, container_name, bind_address, host_port, container_port, allowed_sources, `container_info_no_log: true`) | VERIFIED |
-| `docker_port_filter` templates unchanged | `git diff 4bdc83a HEAD -- roles/docker_port_filter` | empty | VERIFIED |
-| Backup/rollback control flow | `test/litellm/run-rehearsals.sh` | exit 0, 29/29: backup success, 7 abort points, 4 recovery failures; rollback R1–R6, step-3 partial, identical compose files; 9 hard stops | VERIFIED (stub only) |
-| Role on Docker (smoke 1–9, AC1 second run `changed=0`) | `vagrant up` with `LAPTOP_BOOTSTRAP_TAGS=docker` | refused: `Name smoke_default ... is already taken` (VM owned by the `portainer` worktree, running) | NOT_VERIFIED |
-| Real-host `--check` | — | needs the vault; `--diff` is excluded (secrets) | NOT_VERIFIED (listed for the cutover) |
-| Code-level `community.docker` behaviour with digest refs | source reading | consistent | VERIFIED (code); runtime NOT_VERIFIED |
+| 1 fresh, twice | runs 27/28, new volume `fresh_final` | `changed=3` then `changed=0`; readiness `db connected`; 225 migrations; healthcheck `pg_isready -h 127.0.0.1` | VERIFIED |
+| 1 laptop path, twice | R5: compose fixture → backup → step 3 → role on `litellm_pgdata` | `changed=2` then `changed=0`; counts equal to the backup before traffic; compose volume labels intact; `/key/list` with the master key 200 | VERIFIED |
+| 2 concurrent mount | intruder Postgres running on `adopt_vol`, then stopped | both refused: "Volume adopt_vol is used by intruder-pg … Nothing was started"; `changed=0`; managed containers' Created timestamps unchanged | VERIFIED (runs 03, 04; pre-fix role, preflight unchanged since) |
+| 2b major mismatch | volume with `PG_VERSION` 15 | refused: "holds a Postgres 15 data directory, the image is Postgres 16"; `changed=0`; litellm-db untouched | VERIFIED (run 10) |
+| 3 adoption | intruder removed, role on `adopt_vol` | adopted, rerun `changed=0`; this run found D-1; after the fix, 113 tables | VERIFIED (runs 05–09) |
+| 4 backup | `bin/litellm-cutover-backup.sh` on the fixture | `BACKUP_OK` twice; both stopped; `sha256sum -c` OK; counts-before = counts-restored; dir 0700 | VERIFIED (after D-2, D-3) |
+| 4 abort | unreadable file in `/opt/litellm` → `cp` fails | `ABORT … original stack VERIFIED running`; both containers up; readiness connected | VERIFIED |
+| 4 recovery failure | same, plus `docker rename litellm-db-1` while the DB was stopped | `automatic recovery FAILED (db_ready=no, app_ready=no)` + owner action; app not started; no recovery claim | VERIFIED |
+| 5 restore, cold archive | `tar xzf` into `litellm_pgdata_restore`, role adopts | counts equal; readiness connected | VERIFIED |
+| 5 restore, dump | temporary DB only (env file), `pg_restore --exit-on-error`, counts `cmp`, temporary DB removed, role adopts | counts equal before the app and after it | VERIFIED |
+| 6 exposure on/off | bind `0.0.0.0`, allowed source = host `192.168.121.1`; then source `.250`; then loopback, twice | jump + `LITELLM-INGRESS` (RETURN host, DROP :4000); unit enabled and active; `0.0.0.0:4000`; host 200; other source → 000; rerun `changed=0`; loopback: chain, unit and script gone, `127.0.0.1:4000`, rerun `changed=0` | VERIFIED |
+| 7 persistence | `systemctl restart docker`; VM reboot | unit active, chain and jump present, both containers up, readiness connected, host 200; after reboot the firewall unit was active before docker (monotonic 3.2 s vs 6.3 s); a temporary DROP for the host → 000, removed → 200 (filter effective after restart) | VERIFIED |
+| 8 R1 after rename | | `ROLLBACK_OK`, counts equal | VERIFIED |
+| 8 R2 step-3 partial | app removed; DB container and `litellm_default` left | `ROLLBACK_OK`, counts equal | VERIFIED |
+| 8 R3 role fails before any container | `-e litellm_master_key=` → secrets assert (no_log) | no managed container; `ROLLBACK_OK`, counts equal | VERIFIED |
+| 8 R4 DB created, app fails | `-e litellm_host_port=22` (sshd conflict) | `litellm-db` healthy, `litellm` Created; `ROLLBACK_OK`, counts equal | VERIFIED |
+| 8 R5 both managed running | success path above, then rollback | `ROLLBACK_OK`, counts equal | VERIFIED |
+| 8 R6 re-run | rollback again on the recovered stack | `ROLLBACK_OK`, nothing changed | VERIFIED |
+| 8 hard stops | running `rogue` container on the volume; differing compose files | `ROLLBACK_FAILED: running container(s) on litellm_pgdata: rogue`, nothing started; `ROLLBACK_FAILED: both … differ: owner decides`; after the owner's fix, re-run → `ROLLBACK_OK` | VERIFIED |
+| 9 negative routes | `routes.sh` (curl, dummy keys) | see below | VERIFIED |
+
+Case 9 details:
+
+- No key: 21 routes → 401, covering inference, management, pass-through, `/metrics`, `/mcp`, `/realtime/calls` and `/health`.
+- Wrong key: 401 for each of the 3 headers, on both routes tested.
+- Public routes:
+  - liveliness and readiness: 200;
+  - `/docs`, `/redoc`, `/openapi.json`: 404;
+  - `/` returns 200 with the static `"LiteLLM: RUNNING"`, not Swagger (the design expected 404; no schema exposed, low risk);
+  - `/config/yaml`: 422 with no body (`"Field required"`, input validation), 200 `{"hello":"world"}` with `{}`.
+- Login: 6 × 401, then 429 from the 7th attempt (throttle threshold 6). `/v2/login` also 429 while throttled.
+- Master key: `/key/list` 200.
+- `/public/litellm_model_cost_map`: 14 entries more than with `catalog_only=true`. They are 11 hashed deployment ids plus `gemma4:e2b`, `llama3.2:3b`, `phi3:latest` (the Ollama models). No key-like value. The DeepSeek names also appear with `catalog_only`, as upstream catalog entries.
+
+Not run on the VM:
+
+- Provider calls: no real keys on the VM (owner step at the cutover).
+- MCP OAuth `/register` and `/moyai/connect/exchange` "create nothing" checks.
+- Smoke 2, 3 and 10 ran before the last fix (b2cd228). Their code paths (preflight, PG check) did not change.
+
+## Static checks and other evidence
+
+| What | Result | Status |
+|---|---|---|
+| yamllint, syntax-check, ansible-lint (dummy vault) | exit 0; 0 failures, profile production (rev 1) | VERIFIED |
+| pre-commit, gitleaks included, on every commit | exit 0 at each of the 5 commits | VERIFIED |
+| Stub rehearsals after the fixes | `test/litellm/run-rehearsals.sh` 29/29 | VERIFIED |
+| Stub secret values in Ansible logs | `grep` of the 7 dummy values in 27 `vm-*.log` → 0 files | VERIFIED |
+| Rendered config.yaml = `/opt/litellm/config.yaml` | EQUAL (rev 1) | VERIFIED |
+| `docker_port_filter` untouched | `git diff 4bdc83a HEAD -- roles/docker_port_filter` empty | VERIFIED |
+| Laptop `--check` | needs the vault; `--diff` excluded | NOT_VERIFIED (owner, at the cutover) |
 
 ## Acceptance criteria
 
 | AC | Status | Evidence / what remains |
 |---|---|---|
-| AC1 role checklist | PARTIAL: static parts VERIFIED, runtime NOT_VERIFIED | Pinned digests and versions, no compose, loopback default, filter before publish, vault aliases + `no_log`, readiness + image check, `make play-litellm`: lint and code. Second run `changed=0` and smoke cases: blocked by the VM name conflict. |
-| AC2 continuity after cutover | NOT_VERIFIED | Cutover not authorized in S2 (owner go). The config is equivalent, the DB is adopted as is, the salt comes from the vault. |
-| AC3 LAN via Caddy | NOT_VERIFIED | S3 (homelab) and §7 step 7. |
-| AC4 no secret | PARTIAL | gitleaks hook passed on all committed files; no value was read, printed or written; smoke stubs are dummy values. Logs and terminal output during the cutover are still to be checked. |
-| AC5 rollback | PARTIAL | Shipped (`bin/litellm-rollback.sh`); rehearsed with test doubles (29 cases). Docker rehearsal (smoke 8) not run. Compose files untouched. |
-| AC6 docs | PARTIAL | Role README, README, CLAUDE.md and BACKLOG done. Homelab Caddy ADR is S3. |
+| AC1 role checklist | VERIFIED (lint + VM) | Pinned digests, no compose, loopback default, filter before publish (smoke 6/7), vault aliases + `no_log` (no stub value in logs), readiness and image checks, `make play-litellm`; second run `changed=0` on a fresh volume, on the adopted compose volume, exposed and back on loopback. Not yet on the laptop (owner). |
+| AC2 continuity | NOT_VERIFIED | Needs the owner's cutover. VM: counts equal through backup → adoption → rollback, and through both restores. |
+| AC3 LAN via Caddy | NOT_VERIFIED | S3. Laptop-side filter proven on the VM. |
+| AC4 no secret | PARTIAL | gitleaks hook on all commits, 0 stub values in logs, no real value read. Cutover-time logs not yet seen. |
+| AC5 rollback | VERIFIED (VM) | R1–R6 + hard stops on Docker, plus 29 stub cases. Compose files untouched on the laptop. |
+| AC6 docs | PARTIAL | Role README, README, CLAUDE.md, BACKLOG, smoke guide. Homelab Caddy ADR is S3. |
+
+## Deviations from design.md
+
+Rev 1 deviations, unchanged: digest-only image references, preflight on `docker ps --all`, `never` tag, no `no_log` on the image assert, scripts in `bin/`, explicit pull step, DB `stop_timeout: 60`.
+
+Added in rev 2:
+
+- D-1 app restart on DB recreate.
+- D-2 TCP readiness probes.
+- D-3 archive ownership.
+- `/` answers `"LiteLLM: RUNNING"` instead of 404 with `NO_DOCS`.
+
+design.md (S1, closed) was not edited; these are recorded here.
 
 ## Risks and limitations
 
-- Docker semantics are unproven until the smoke VM runs:
-  - `docker_image_pull` with a digest-only name;
-  - `docker_container` with `name@digest` (code reading says it works);
-  - healthcheck comparison idempotence;
-  - `restart:` driven by a config change;
-  - compose network recreation in the rollback.
-- `PROXY_BASE_URL` behind Caddy: not set (`litellm_proxy_base_url: ""`). Whether the UI needs it at `https://litellm.internal` is checked in S3.
-- The `PG_VERSION` probe runs a throwaway container even under `--check` (`check_mode: false`, `--rm`, read-only mount, no network).
-- The secrets assert is `no_log`, so its failure message is hidden too. The task name says which check failed, not which key.
+- `make smoke-replay` cannot run roles that use `pull: missing` (VM collection 3.7.0). This affects existing roles too.
+  - Pre-existing harness limit, not fixed here.
+  - Candidate for BACKLOG: install community.docker ≥ 3.8 in the VM, or document the host-venv driver.
+- Login brute force inside the LAN: the throttle starts at the 7th attempt. Per-IP or per-user behaviour was not measured.
+- The secrets assert is `no_log`: on failure it names the task, not the key.
+- The VM proves the mechanics; the laptop has history (8 keys, 263 spend rows, real salt). The cutover after-checks (§7 step 5) remain the proof there.
 
-## Repository state
+## Repository and infrastructure state
 
-- Branch `feat/litellm-local`, HEAD `9362ec1`, 2 local commits on `4bdc83a`, not pushed, no PR.
-- `git diff --stat 4bdc83a HEAD`: 24 files, 2027 insertions, 3 deletions.
-- Untracked, pilot-owned: `mission.md`, `AUDIT.md`, review/correction/s2 briefs, `review-1.md`,
-  `review-2.md`. `report.md` (this file) is committed after 9362ec1.
-- Infrastructure: none changed. Smoke VM: none created; the `portainer` worktree's VM is untouched.
+- Branch `feat/litellm-local`, HEAD b2cd228 before this report's commit; 5 commits on 4bdc83a; 26 files, +2183/−3.
+- Not pushed, no PR.
+- Untracked, pilot-owned: `mission.md`, `AUDIT.md`, briefs, reviews.
+- Laptop: unchanged.
+- VMs:
+  - `smoke_default` (portainer worktree): running, untouched;
+  - `smoke-litellm-local_default` (mine): shut off, disk kept.
 
 ## Decisions required
 
-- S2-VM: run the smoke cases.
-  - Context: one libvirt name `smoke_default` is shared by every worktree; the `portainer` worktree's VM is running.
-  - Options:
-    1. The owner stops or destroys that VM (`make smoke-down` from the `portainer` worktree), then the executor runs smoke 1–9 here (recommended if that VM is no longer in use; not checked).
-    2. Add a `LAPTOP_BOOTSTRAP_VM_PREFIX` override to the Vagrantfile (small repo change, separate scope).
-  - Blocks: the AC1 runtime proof and the Codex S2 review of the rollback on Docker.
-- S2-NEVER: remove `never` from the include after a verified cutover (recommended), or keep `make play-litellm` as the only entry point.
-- Owner actions not yet due: fill the 8 vault keys (§5, private terminal), cutover go (§7), S3 homelab.
+- S2-NEVER: remove `never` from the include after a verified cutover (recommended), or keep `make play-litellm` as the only entry point. Not blocking.
+- VM disposal: keep my halted VM for the Codex S2 review (recommended), or `make smoke-down` from this worktree (owner approval per CLAUDE.md). Not blocking.
+- Owner, later: fill the 8 vault keys (§5), cutover go (§7), S3.
 
 ## Recommended next action
 
-- Owner: decision S2-VM. Then the executor runs §11 smoke 1–9 (`make smoke-replay TAGS=litellm`, twice) and updates this report.
-- Pilot: Codex S2 review of commit 9362ec1, including the rollback rehearsals (S1-CAP).
-- Not safe without the owner: anything on the laptop (`make play-litellm`, scripts, cutover).
+- Pilot: Codex S2 review of commit b2cd228, including the rollback evidence above and the three fixes (S1-CAP).
+- Owner, after the review: §5 vault procedure, then the cutover go.
