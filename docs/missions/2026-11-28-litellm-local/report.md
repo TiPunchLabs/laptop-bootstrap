@@ -232,3 +232,17 @@ Checks (AC-A1)
 Evidence: /tmp/claude-1000/lb-litellm-evidence/a1-{yamllint,syntax,ansible-lint,rehearsals}.log.
 
 Not done, by brief: no group_vars change, no cutover, no backup script, no push.
+
+## Cutover log
+
+Step 2 (owner, 2026-11-30): BACKUP_OK /home/xgueret/backups/litellm/20261130-101518 (SHA256SUMS, counts-before.txt, counts-restored.txt, litellm.dump, opt-litellm, pgdata.tar.gz present); both old containers Exited (0).
+
+Step 3 (executor, 2026-11-30, owner GO via pilot), design §7 step 3 exactly as written. Pre-check: docker-compose.yml present; litellm-litellm-1 and litellm-db-1 Exited (0); litellm-db-1 the only container on litellm_pgdata; network litellm_default present.
+
+- `mv /opt/litellm/docker-compose.yml /opt/litellm/docker-compose.yml.disabled` → rc=0
+- `docker rm litellm-litellm-1 litellm-db-1` → rc=0, printed both names
+- `docker network rm litellm_default` → rc=0, printed litellm_default
+- `[ -z "$(docker ps -aq --filter volume=litellm_pgdata)" ]` → docker rc=0, empty output: no container on the volume
+- Post-check: only docker-compose.yml.disabled in /opt/litellm; volume litellm_pgdata still present (created 2026-11-16T11:39:26-04:00); litellm_default gone.
+- Result: step 3 PASS, no failure, no rollback needed. Evidence: /tmp/claude-1000/lb-litellm-evidence/cutover-step3.log.
+- Not run (owner): step 4 `make play-litellm` twice (pass + become). LiteLLM is down until then.
