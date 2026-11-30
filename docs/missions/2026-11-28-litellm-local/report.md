@@ -268,3 +268,13 @@ Step 7 gates that need no secret:
 For the owner: tokens = 9 in both the backup and the managed DB (design step 1 expected 8 keys in the UI list; the table may hold one more non-listed token). Run 2 changed=0 to be confirmed from the owner's output.
 
 Not done (by brief): no make play, no exposure, no group_vars change, no secret read, no provider call.
+
+Owner results relayed by the pilot (2026-11-30): step 5c OK; cost-map disclosure accepted by the owner (COST-MAP: « j'accepte »); step 4 runs 2 and 3 did not recreate the containers; step 7b: the owner created a proxy_admin database user and signed in with it.
+
+Step 7 preparation (executor), one commit in group_vars/all/vars.yml, values exactly as design §7 step 7 / §9 and role README « LAN exposure »:
+
+- litellm_bind_address: "0.0.0.0"
+- litellm_allowed_sources: ["192.168.10.70"] (homelab Caddy; laptop wlo1 is 192.168.10.217/24, checked with `ip -4 -br addr show wlo1`)
+- litellm_disable_env_credential_login: true (Addendum A1, after step 7b)
+- Checks: yamllint exit 0; `ansible-playbook playbook.yml --syntax-check` (dummy vault password) exit 0; ansible-lint full tree 0 failures, production profile; pre-commit at commit. Evidence: /tmp/claude-1000/lb-litellm-evidence/s7-{syntax,ansible-lint}.log.
+- Not run: make play-litellm (owner, twice; the second must report changed=0). Expected first run: config.yaml rewritten, filter unit/script/chain installed before the container is recreated on 0.0.0.0:4000 without UI_USERNAME/UI_PASSWORD.

@@ -79,7 +79,9 @@ litellm_settings:
   drop_params: true
   num_retries: 2
   request_timeout: 600
-# Loopback until the cutover is verified (design §7 step 7). LAN exposure for the
-# homelab Caddy, later:
-#   litellm_bind_address: "0.0.0.0"
-#   litellm_allowed_sources: ["192.168.10.70"]
+# LAN exposure for the homelab Caddy only (design §7 step 7, role README → LAN
+# exposure): the role installs the LITELLM-INGRESS filter before publishing.
+litellm_bind_address: "0.0.0.0"
+litellm_allowed_sources: ["192.168.10.70"]
+# Admin UI: database proxy_admin only (role README → Admin UI login, step 7b done).
+litellm_disable_env_credential_login: true
