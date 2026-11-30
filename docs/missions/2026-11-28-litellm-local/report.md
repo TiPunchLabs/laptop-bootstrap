@@ -246,3 +246,25 @@ Step 3 (executor, 2026-11-30, owner GO via pilot), design §7 step 3 exactly as 
 - Post-check: only docker-compose.yml.disabled in /opt/litellm; volume litellm_pgdata still present (created 2026-11-16T11:39:26-04:00); litellm_default gone.
 - Result: step 3 PASS, no failure, no rollback needed. Evidence: /tmp/claude-1000/lb-litellm-evidence/cutover-step3.log.
 - Not run (owner): step 4 `make play-litellm` twice (pass + become). LiteLLM is down until then.
+
+Step 4 (owner, 2026-11-30, as relayed by the pilot): run 1 ok=42 changed=5 failed=0; run 2 finished in 18 s (its changed count was not relayed); litellm and litellm-db created once at 10:34; readiness healthy/db connected.
+
+Step 5a (executor), before any traffic: the §6 counts query via `docker exec litellm-db psql -U litellm -d litellm -XAtq` → `cmp` with /home/xgueret/backups/litellm/20261130-101518/counts-before.txt: EQUAL. Values: creds 0, migrations 225, models 0, spend 269, teams 0, tokens 9, users 1. Evidence: /tmp/claude-1000/lb-litellm-evidence/cutover-counts-after.txt. VERIFIED.
+
+Step 5b: GET /health/readiness → status healthy, db connected. `docker ps`: litellm Up, 127.0.0.1:4000->4000/tcp; litellm-db Up (healthy), 5432/tcp not published. VERIFIED. Step 5c (owner checks with secrets) not run by the executor.
+
+Step 6, loopback route negative tests (no key, nothing secret), evidence /tmp/claude-1000/lb-litellm-evidence/cutover-step6-7.log:
+
+- No key: 21 routes (chat, embeddings, models, key/user/team lists, spend, model/info, /health, /health/readiness/details, /metrics, key/generate, /v1/messages, /anthropic, /gemini, /vertex_ai, /realtime/calls, /mcp) → all 401. VERIFIED.
+- Wrong key (Bearer, x-api-key, x-goog-api-key) on chat and /key/list → all 401. VERIFIED.
+- Public baseline: /health/liveliness, /health/readiness, /, /test, /routes → 200; /docs, /redoc, /openapi.json → 404; GET /config/yaml → 422 (body validation only, as on the VM). VERIFIED.
+
+Step 7 gates that need no secret:
+
+- MCP OAuth: /.well-known/oauth-authorization-server and /oauth-protected-resource → 200 (metadata only). POST /register without a key → 201 with a client_id (`llm_dcrc_` + opaque blob) but the row counts of all 105 public tables were identical before and after: the registration is stateless, nothing is stored. POST /moyai/connect/exchange → 422 without body fields; with a bogus code and an unreachable loopback moyai_url (http://127.0.0.1:9) → 400 "Invalid Moyai connect code"; DB rows unchanged. Result: creates nothing. VERIFIED. Note for exposure: /register still hands any caller a client_id; the S3 Caddy restriction is what limits who can reach it.
+- /public/litellm_model_cost_map (no key) → 200, 7208 entries, about 4 MB. Besides the upstream catalog it discloses: 11 entries keyed by a 64-character deployment id (fields db_model, id, member_auto_router) and the three local Ollama models by name (phi3:latest, gemma4:e2b, llama3.2:3b). No api_base, no api_key, no host.docker.internal, no "sk-" string in the whole body. Same disclosure as on the smoke VM. Owner decision before exposure: accept it or wait.
+- Login throttle (POST /login form, user admin, wrong password, 12 tries): 401 x6 then 429 from the 7th; /v2/login then 429. Same threshold as the VM. Side effect: 127.0.0.1 is throttled for a while, so the owner's UI sign-in on localhost (step 5c) may get 429 until the window expires.
+
+For the owner: tokens = 9 in both the backup and the managed DB (design step 1 expected 8 keys in the UI list; the table may hold one more non-listed token). Run 2 changed=0 to be confirmed from the owner's output.
+
+Not done (by brief): no make play, no exposure, no group_vars change, no secret read, no provider call.
