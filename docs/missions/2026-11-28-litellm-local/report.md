@@ -195,3 +195,40 @@ design.md (S1, closed) was not edited; these are recorded here.
 
 - Pilot: check the correction-brief-3 diff (b2cd228..9128777). No new Codex round unless the diff grows.
 - Owner, after the review: §5 vault procedure, then the cutover go.
+
+## Addendum A1 — environment-credential login
+
+- Verdict: PASS (static scope). Version: 7eacd06b0db7f8b2ddf9e28ff3ab657e2f12bf89 (vault commit before it: dc52432c36ab167a91cfcdfef344613e37a9095a).
+- Source: mission.md § Addendum A1, screenshot evidence/owner-feedback/a1-env-credential-login.png (Deployment health, Critical "Environment-credential login is enabled").
+
+Pinned image check (R-A1.1)
+
+- /opt/litellm compose and the role pin the same image: ghcr.io/berriai/litellm:v1.109.1@sha256:11175975a3...b2e9.
+- Upstream tag v1.109.1 = commit 6c4ead4fc064d14e36b0c69d6795acc130c866bf (gh api git/ref/tags). Its litellm/proxy/auth/login_utils.py reads general_settings.get("disable_env_credential_login") is True in both _admin_credentials_match (login gate) and is_env_credential_login_enabled (banner); _types.py declares the field with a lockout warning. The check is "is True", which also covers the master-key fallback when UI_PASSWORD is unset, so dropping UI_* from the environment is safe once it is true.
+- Limitation: the source was read from the upstream tag, not from inside the image (no container started).
+
+Changes (commit 7eacd06)
+
+- defaults: litellm_disable_env_credential_login: false.
+- templates/config.yaml.j2: general_settings gains disable_env_credential_login: true only when the variable is true.
+- tasks/main.yml: settings assert "is boolean"; the UI username/password asserts apply only when false; container env carries UI_USERNAME/UI_PASSWORD only when false (R-A1.2). Vault keys and aliases unchanged.
+- roles/litellm/README.md: variable row; cutover step 7b; section "Admin UI login" with the owner procedure (Invite User proxy_admin, set own password, sign out/in; then the variable to true in group_vars/all/vars.yml, make play-litellm twice with changed=0; checks; rollback = false + play) (R-A1.3).
+- group_vars not touched: the switch to true is the owner's, after step 7b.
+
+Checks (AC-A1)
+
+| Check | Result | Status |
+|---|---|---|
+| Template render, false | general_settings has master_key only; identical to the previous output | VERIFIED |
+| Template render, true | general_settings adds disable_env_credential_login: true | VERIFIED |
+| Env keys (Jinja, dummy values) | false: UI_USERNAME, UI_PASSWORD present; true: absent | VERIFIED |
+| "is boolean" test | true/false accepted; 'true', 1 refused | VERIFIED |
+| Idempotence with false | config bytes and env key set unchanged, so the previous AC1 changed=0 holds | VERIFIED (by identical render, no new VM run) |
+| yamllint, syntax-check, ansible-lint (production profile) | exit 0, 0 failures | VERIFIED |
+| Stub rehearsals | 30/30 | VERIFIED |
+| pre-commit at commit (incl. gitleaks, vault check) | passed | VERIFIED |
+| true path on Docker (recreate, env without UI_*, second run changed=0, UI refuses env login) | not run, for model economy; owner step 7b check list covers it | NOT_VERIFIED |
+
+Evidence: /tmp/claude-1000/lb-litellm-evidence/a1-{yamllint,syntax,ansible-lint,rehearsals}.log.
+
+Not done, by brief: no group_vars change, no cutover, no backup script, no push.
