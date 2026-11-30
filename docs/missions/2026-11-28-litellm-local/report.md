@@ -278,3 +278,7 @@ Step 7 preparation (executor), one commit in group_vars/all/vars.yml, values exa
 - litellm_disable_env_credential_login: true (Addendum A1, after step 7b)
 - Checks: yamllint exit 0; `ansible-playbook playbook.yml --syntax-check` (dummy vault password) exit 0; ansible-lint full tree 0 failures, production profile; pre-commit at commit. Evidence: /tmp/claude-1000/lb-litellm-evidence/s7-{syntax,ansible-lint}.log.
 - Not run: make play-litellm (owner, twice; the second must report changed=0). Expected first run: config.yaml rewritten, filter unit/script/chain installed before the container is recreated on 0.0.0.0:4000 without UI_USERNAME/UI_PASSWORD.
+
+Step 7b role fix (owner, 2026-11-30, relayed by the pilot): the invited user kept the role internal_user_viewer; it was set to proxy_admin with POST /user/update {user_id, user_role: proxy_admin} and the master key. The role README « Admin UI login » now has this check and fix after the invite step.
+
+S3 and AC3 (owner/pilot, 2026-11-30, relayed by the pilot): S3 deployed (homelab side). AC3: LAN and VPN clients get 200; an external public peer gets 403. Cutover finished. These results come from the pilot, not from executor-run checks.

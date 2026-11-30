@@ -311,6 +311,18 @@ out of the UI.
    Invite User, role `proxy_admin`, your e-mail. Open the invitation link, set
    your own password, sign out, sign in with that account. Stop unless that
    sign-in works.
+   Then check the new user's role in the Internal Users list: it must be
+   `proxy_admin`. If it shows `internal_user_viewer` (seen on 2026-11-30: the
+   invite kept the viewer role), set it with the master key, without printing it:
+
+   ```bash
+   read -rs -p 'master key: ' MK; echo
+   curl -s -X POST http://127.0.0.1:4000/user/update \
+     -H "Authorization: Bearer $MK" -H 'Content-Type: application/json' \
+     -d '{"user_id": "<user_id from Internal Users>", "user_role": "proxy_admin"}'; unset MK
+   ```
+
+   Sign out and in again, and confirm the admin pages are available.
 2. Set `litellm_disable_env_credential_login: true` in `group_vars/all/vars.yml`
    (own commit; the vault keys stay, unused).
 3. `make play-litellm`, then again: the second run must report `changed=0`. The
