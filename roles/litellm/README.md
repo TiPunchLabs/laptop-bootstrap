@@ -71,6 +71,7 @@ and `litellm_settings`. It holds no secret: provider keys are
 | `litellm_provider_env` | `{}` | Environment name to value for provider keys (`ANTHROPIC_API_KEY`, ...), vault only |
 | `litellm_health_timeout` | `180` | Seconds the run waits for the DB health check and for `/health/readiness` |
 | `litellm_disable_api_docs` | `true` | Sets `NO_DOCS`, `NO_REDOC`, `NO_OPENAPI`: no Swagger, ReDoc or OpenAPI schema |
+| `litellm_disable_env_credential_login` | `false` | `true`: renders `general_settings.disable_env_credential_login: true` and stops passing `UI_USERNAME`/`UI_PASSWORD`. Only after [Admin UI login](#admin-ui-login) step 1 |
 
 ## Secrets
 
@@ -214,6 +215,8 @@ condition; full plan and recovery table: design §7.
      deployment ids and the Ollama model names (no key); the owner accepts this
      disclosure or the exposure waits;
    - measure the login throttle (smoke VM: 429 from the 7th wrong password).
+
+   7b. Switch the Admin UI to a database admin: [Admin UI login](#admin-ui-login).
 8. Exposure: see [LAN exposure](#lan-exposure), then the filter checks and a
    timeout test from another LAN host. The homelab side (Caddy LAN/VPN
    restriction, external-source 403 test with the logged peer address) is S3 and
@@ -295,6 +298,32 @@ separate repository). Postgres is never published.
 Back to loopback: remove the two lines, `make play-litellm`; the container is
 recreated on `127.0.0.1:4000` first, then the unit, script, hook and chain are
 removed. Emergency: `docker stop litellm`.
+
+### Admin UI login
+
+By default the UI accepts the shared environment credentials
+(`UI_USERNAME`/`UI_PASSWORD` from the vault). LiteLLM flags this as Critical in
+"Deployment health". The switch to a database admin is done after the cutover
+(step 7b), before S3. Order matters: enabling the setting first locks everyone
+out of the UI.
+
+1. Owner, in the UI signed in with the environment credentials: Internal Users,
+   Invite User, role `proxy_admin`, your e-mail. Open the invitation link, set
+   your own password, sign out, sign in with that account. Stop unless that
+   sign-in works.
+2. Set `litellm_disable_env_credential_login: true` in `group_vars/all/vars.yml`
+   (own commit; the vault keys stay, unused).
+3. `make play-litellm`, then again: the second run must report `changed=0`. The
+   first run rewrites `/etc/litellm/config.yaml` and recreates the container
+   without `UI_USERNAME`/`UI_PASSWORD`.
+4. Checks: `docker exec litellm env | grep -c '^UI_'` gives `0` (count only, no
+   value printed); `grep disable_env_credential_login /etc/litellm/config.yaml`
+   shows `true`; sign-in with the environment credentials is refused, the
+   database admin works; the Critical warning is gone from Deployment health.
+
+Rollback: set the variable back to `false`, `make play-litellm`. Environment
+login comes back (config key removed, `UI_*` passed again). The API with the
+master key is never affected, so a UI lockout is recovered the same way.
 
 ### API docs disabled
 

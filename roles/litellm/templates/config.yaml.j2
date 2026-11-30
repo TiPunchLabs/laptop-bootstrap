@@ -2,5 +2,7 @@
 # os.environ/<NAME> references resolved from the container environment.
 {{ {'model_list': litellm_model_list,
     'litellm_settings': litellm_settings,
-    'general_settings': {'master_key': 'os.environ/LITELLM_MASTER_KEY'}}
+    'general_settings': {'master_key': 'os.environ/LITELLM_MASTER_KEY'}
+                        | combine({'disable_env_credential_login': true}
+                                  if litellm_disable_env_credential_login | bool else {})}
    | to_nice_yaml(indent=2, sort_keys=false) }}

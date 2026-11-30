@@ -53,3 +53,9 @@ litellm_health_timeout: 180
 
 # true: NO_DOCS, NO_REDOC, NO_OPENAPI (no Swagger, ReDoc or OpenAPI schema).
 litellm_disable_api_docs: true
+
+# true: general_settings.disable_env_credential_login, and UI_USERNAME/UI_PASSWORD
+# are no longer passed to the container. Only after a proxy_admin database user
+# with its own password has signed in (role README → Admin UI login), or the UI
+# locks everyone out (the API with the master key keeps working).
+litellm_disable_env_credential_login: false

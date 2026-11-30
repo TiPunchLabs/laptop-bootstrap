@@ -15,6 +15,7 @@
       - litellm_model_list is sequence and litellm_model_list is not string
       - litellm_settings is mapping
       - litellm_proxy_base_url == '' or litellm_proxy_base_url is match('^https?://')
+      - litellm_disable_env_credential_login is boolean
     fail_msg: >-
       litellm_version must be a release tag such as v1.109.1; both image digests
       must be sha256:<64 hex>; litellm_db_version must start with major.minor;
@@ -22,7 +23,7 @@
       litellm_allowed_sources must be a list of IPv4 addresses or CIDRs, not empty
       when the bind address is not loopback; litellm_model_list a list,
       litellm_settings a mapping; litellm_proxy_base_url ""
-      or an http(s) URL.
+      or an http(s) URL; litellm_disable_env_credential_login a boolean.
     quiet: true
 
 # Without a master key LiteLLM runs with NO authentication at all
@@ -34,14 +35,15 @@
       - litellm_master_key is string and litellm_master_key is match('^sk-.+')
       - litellm_salt_key is string and litellm_salt_key | length > 0
       - litellm_db_password is string and litellm_db_password | length > 0
-      - litellm_ui_username is string and litellm_ui_username | length > 0
-      - litellm_ui_password is string and litellm_ui_password | length > 0
+      - litellm_disable_env_credential_login or (litellm_ui_username is string and litellm_ui_username | length > 0)
+      - litellm_disable_env_credential_login or (litellm_ui_password is string and litellm_ui_password | length > 0)
       - litellm_provider_env is mapping
       - litellm_provider_env.values() | select('string') | list | length == litellm_provider_env | length
     fail_msg: >-
       A LiteLLM secret is missing or malformed: litellm_master_key must start with
       sk-; litellm_salt_key, litellm_db_password, litellm_ui_username and
-      litellm_ui_password must be non-empty; litellm_provider_env values must be
+      litellm_ui_password must be non-empty (unless litellm_disable_env_credential_login);
+      litellm_provider_env values must be
       strings in a mapping. Fill the vault_litellm_* entries (role README → Secrets).
     quiet: true
   no_log: true
@@ -245,11 +247,11 @@
     env: >-
       {{ {'LITELLM_MASTER_KEY': litellm_master_key,
           'LITELLM_SALT_KEY': litellm_salt_key,
-          'UI_USERNAME': litellm_ui_username,
-          'UI_PASSWORD': litellm_ui_password,
           'DATABASE_URL': 'postgresql://' ~ (litellm_db_user | urlencode | replace('/', '%2F')) ~ ':'
                           ~ (litellm_db_password | urlencode | replace('/', '%2F')) ~ '@'
                           ~ litellm_db_container_name ~ ':5432/' ~ litellm_db_name}
+         | combine({} if litellm_disable_env_credential_login | bool
+                   else {'UI_USERNAME': litellm_ui_username, 'UI_PASSWORD': litellm_ui_password})
          | combine({'PROXY_BASE_URL': litellm_proxy_base_url} if litellm_proxy_base_url | length > 0 else {})
          | combine({'NO_DOCS': 'True', 'NO_REDOC': 'True', 'NO_OPENAPI': 'True'} if litellm_disable_api_docs | bool else {})
          | combine(litellm_provider_env) }}
