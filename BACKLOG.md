@@ -154,6 +154,9 @@ Optional; none of these blocks anything.
   Ollama API is reachable from the LAN. Open WebUI's container needs it on the
   Docker bridge only (`172.17.0.1`); narrowing it is an owner decision (the host
   `ollama` CLI then needs `OLLAMA_HOST` too). Not managed by this repo. Source: `docs/missions/2026-11-05-open-webui/`.
+- Seen again during mission `2026-11-28-litellm-local`: Ollama listens on `*:11434`,
+  unfiltered on the LAN. Consider binding it to the docker bridge or loopback, or a
+  `DOCKER-USER`/`INPUT` filter. LiteLLM reaches it through `host.docker.internal`.
 
 ### Unmanaged Open WebUI leftovers on the laptop
 - Volume `brain-rag_open-webui` (1.0 G, holds a `webui.db`, compose project

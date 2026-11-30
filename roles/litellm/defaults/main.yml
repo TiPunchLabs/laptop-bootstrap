@@ -1,0 +1,61 @@
+---
+# LiteLLM proxy + its Postgres, as two plain containers (no compose).
+# Images are pinned by tag AND digest; the role asserts both formats. Bump
+# deliberately (role README → Updating): never `latest` or a moving tag.
+litellm_image: ghcr.io/berriai/litellm
+litellm_version: v1.109.1
+litellm_image_digest: sha256:11175975a3093e05e92faee2fe2fe3412a3ae2fcaa849eb0fe25d5f0d8bcb2e9
+
+litellm_db_image: postgres
+# The major version must match the data directory (checked from PG_VERSION).
+litellm_db_version: 16.16-alpine3.24
+litellm_db_image_digest: sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+
+litellm_container_name: litellm
+litellm_db_container_name: litellm-db
+# User-defined bridge: the app reaches the DB by container name. Not internal:
+# the app needs egress to the model providers.
+litellm_network_name: litellm
+# Postgres data. An existing volume is adopted as is (labels untouched); the
+# role refuses to start while any other container uses it.
+litellm_db_volume_name: litellm-db
+litellm_db_name: litellm
+litellm_db_user: litellm
+
+# config.yaml (no secret inside: provider keys are os.environ/<NAME> references).
+litellm_config_dir: /etc/litellm
+litellm_model_list: []
+litellm_settings: {}
+
+# IPv4 only. Loopback (default): reachable from this laptop only. Any other
+# address publishes the port; the role then installs a DOCKER-USER filter first
+# (unit litellm-firewall.service) that only lets litellm_allowed_sources in.
+litellm_bind_address: "127.0.0.1"
+litellm_host_port: 4000
+litellm_allowed_sources: []
+
+# Sets PROXY_BASE_URL only when non-empty.
+litellm_proxy_base_url: ""
+
+# Secrets: set them only through the vault aliases in group_vars/all/vars.yml,
+# never here. The role asserts them (master key must start with sk-) and never
+# prints them.
+litellm_master_key: ""
+litellm_salt_key: ""
+litellm_db_password: ""
+litellm_ui_username: admin
+litellm_ui_password: ""
+# Environment name → value, e.g. ANTHROPIC_API_KEY. Values come from the vault.
+litellm_provider_env: {}
+
+# Seconds the run waits for the DB health check and for /health/readiness.
+litellm_health_timeout: 180
+
+# true: NO_DOCS, NO_REDOC, NO_OPENAPI (no Swagger, ReDoc or OpenAPI schema).
+litellm_disable_api_docs: true
+
+# true: general_settings.disable_env_credential_login, and UI_USERNAME/UI_PASSWORD
+# are no longer passed to the container. Only after a proxy_admin database user
+# with its own password has signed in (role README → Admin UI login), or the UI
+# locks everyone out (the API with the master key keeps working).
+litellm_disable_env_credential_login: false
