@@ -1,0 +1,48 @@
+== resolute InRelease
+200
+== resolute Packages (amd64) keepassxc stanza
+== noble InRelease
+503
+== noble Packages (amd64) keepassxc stanza
+== API published sources (Published)
+2.8.0-1ppa1~stonking1 stonking 2026-10-22T12:32:59.875892+00:00
+2.8.0-1ppa1~resolute1 resolute 2026-10-22T12:32:59.875892+00:00
+2.8.0-1ppa1~noble1 noble 2026-10-22T12:32:59.875892+00:00
+2.8.0-1ppa1~jammy5 jammy 2026-10-22T23:18:21.641133+00:00
+2.7.12-1ppa2~questing1 questing 2026-03-10T02:54:21.300770+00:00
+2.7.11-1ppa1~plucky1 plucky 2025-11-24T00:23:49.111640+00:00
+2.7.10-12~focal1 focal 2025-03-04T00:49:07.251285+00:00
+2.7.10-1ppa2~oracular1 oracular 2025-03-04T00:49:07.251285+00:00
+2.7.9-1ppa1~mantic1 mantic 2024-06-20T00:46:15.124010+00:00
+2.7.6-1ppa1~lunar1 lunar 2023-08-15T23:54:13.282620+00:00
+2.7.6-1ppa1~bionic1 bionic 2023-08-15T23:54:13.282620+00:00
+2.7.5-1ppa1~kinetic1 kinetic 2023-05-14T19:13:04.975194+00:00
+== API signing key
+D89C66D0E31FEA2874EBD20561922AB60068FCD6
+== upstream latest release
+2.8.0 2026-10-21T21:57:23Z
+== retry 2026-12-03T16:28:49-04:00
+== resolute InRelease
+200
+== resolute Packages.gz (amd64) keepassxc stanza
+curl: (22) The requested URL returned error: 503
+curl: (22) The requested URL returned error: 503
+Package: keepassxc
+Version: 2.8.0-1ppa1~resolute1
+Replaces: keepassxc-beta
+Conflicts: keepassxc-beta
+== noble InRelease
+200
+== noble Packages.gz (amd64) keepassxc stanza
+curl: (22) The requested URL returned error: 503
+curl: (22) The requested URL returned error: 503
+curl: (22) The requested URL returned error: 503
+curl: (22) The requested URL returned error: 503
+
+gzip: stdin: unexpected end of file
+== retry 2 2026-12-03T16:30:50-04:00
+== noble Packages.gz (amd64) keepassxc stanza
+Package: keepassxc
+Version: 2.8.0-1ppa1~noble1
+Replaces: keepassxc-beta
+Conflicts: keepassxc-beta

@@ -1,0 +1,22 @@
+[fog][WARNING] Unrecognized arguments: libvirt_ip_command
+keepassxc:
+  Installed: 2.8.0-1ppa1~noble1
+  Candidate: 2.8.0-1ppa1~noble1
+  Version table:
+ *** 2.8.0-1ppa1~noble1 500
+        500 https://ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu noble/main amd64 Packages
+        100 /var/lib/dpkg/status
+     2.7.6+dfsg.1-1build3 500
+        500 http://us.archive.ubuntu.com/ubuntu noble/universe amd64 Packages
+keepassxc-cli 2.8.0
+keepassxc: /usr/bin/keepassxc
+X-Repolib-Name: keepassxc
+Types: deb
+URIs: https://ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu
+Suites: noble
+Components: main
+Signed-By: /etc/apt/keyrings/keepassxc.gpg
+-rw-r--r-- 1 root root 1729 Dec  3 20:31 /etc/apt/keyrings/keepassxc.gpg
+pub   rsa4096 2017-10-23 [SC]
+      D89C 66D0 E31F EA28 74EB  D205 6192 2AB6 0068 FCD6
+uid                      Launchpad PPA for Janek Bevendorff
