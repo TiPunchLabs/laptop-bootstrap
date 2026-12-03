@@ -1,0 +1,47 @@
+## Run 1 (no worktree venv; uv created an empty Python 3.15 .venv)
+fix end of files.........................................................Passed
+trim trailing whitespace.................................................Passed
+check for merge conflicts................................................Passed
+check yaml...........................................(no files to check)Skipped
+detect private key.......................................................Passed
+Detect hardcoded secrets.................................................Passed
+shfmt................................................(no files to check)Skipped
+ShellCheck v0.10.0...................................(no files to check)Skipped
+Check Ansible Vault Encryption.......................(no files to check)Skipped
+Add YAML document start if missing...................(no files to check)Skipped
+Ansible-lint.............................................................Failed
+- hook id: ansible-lint
+- exit code: 2
+
+Using CPython 3.15.1
+Creating virtual environment at: .venv
+error: Failed to spawn: .venv/bin/ansible-lint
+  cause: No such file or directory (os error 2)
+
+Terraform fmt........................................(no files to check)Skipped
+Terraform validate...................................(no files to check)Skipped
+Terraform validate with tflint.......................(no files to check)Skipped
+yamllint.............................................(no files to check)Skipped
+flake8...............................................(no files to check)Skipped
+exit=1
+
+## Run 2
+# ANSIBLE_VAULT_PASSWORD_FILE=<dummy file, agent-workflow §4.1>; venv: uv sync --python 3.12
+$ pre-commit run --files BACKLOG.md docs/missions/2026-11-28-open-webui-0-13-5/report.md docs/missions/2026-11-28-open-webui-0-13-5/closeout-brief.md
+fix end of files.........................................................Passed
+trim trailing whitespace.................................................Passed
+check for merge conflicts................................................Passed
+check yaml...........................................(no files to check)Skipped
+detect private key.......................................................Passed
+Detect hardcoded secrets.................................................Passed
+shfmt................................................(no files to check)Skipped
+ShellCheck v0.10.0...................................(no files to check)Skipped
+Check Ansible Vault Encryption.......................(no files to check)Skipped
+Add YAML document start if missing...................(no files to check)Skipped
+Ansible-lint.............................................................Passed
+Terraform fmt........................................(no files to check)Skipped
+Terraform validate...................................(no files to check)Skipped
+Terraform validate with tflint.......................(no files to check)Skipped
+yamllint.............................................(no files to check)Skipped
+flake8...............................................(no files to check)Skipped
+exit=0

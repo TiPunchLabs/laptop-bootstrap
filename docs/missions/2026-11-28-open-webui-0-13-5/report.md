@@ -758,3 +758,89 @@ post-apply checks.
 - Afterwards: a docs follow-up removing the BACKLOG "In progress" entry, and
   optionally a merge-record note in the mission log, as done for portainer-local
   (PR #70).
+
+## Delivery (S-CLOSE, 2026-12-03)
+
+Final verdict: PASS. v0.13.5 runs on the laptop on `0.0.0.0:3030`, healthy, with
+the migrated data. Only the checks that need sudo or `pass` stay NOT_VERIFIED
+(listed below); none of them gates an acceptance criterion already VERIFIED.
+
+- Version: PR #73 head, see "Git state of the close-out" at the end of this section.
+- Close-out brief: `closeout-brief.md` in this folder (owner approval « go A »,
+  2026-12-03: docs branch, push, PR; no merge).
+- Executor: Claude Code, model Opus 5.5 (`claude-opus-5-5`). No subagent was
+  delegated: the checks were a handful of read-only commands.
+
+### Owner apply
+
+- Stated by the pilot: the owner ran the "Owner apply after merge" block on
+  2026-11-30, and `docker ps` showed `v0.13.5` on 2026-12-03 after a reboot.
+- Observed on the host (fact, not a claim about the date of the owner's run):
+  - backup archive `~/backups/open-webui/open-webui-20261128-074346.tar.gz`
+    (root, 0600, 1009914224 bytes, mtime 2026-11-28 07:45 -04:00);
+  - container `open-webui` created `2026-11-28T11:46:06Z` (07:46 -04:00), first
+    `Running upgrade` log line at `2026-11-28T11:46:12Z`;
+  - PR #71 merge commit `4bdc83a` dated 2026-11-27 23:28 -04:00.
+  - So the apply that created the running container and ran the migrations
+    happened on 2026-11-28, about 07:43-07:46 local time. A run on 2026-11-30 that
+    left the container unchanged (second run, `changed=0`) would fit too. The
+    difference with the stated date is recorded, not resolved.
+
+### Post-apply checks (read-only, 2026-12-03 12:20 -04:00, uptime since 12:12)
+
+| Check | Command | Observed | Expected | Status |
+|---|---|---|---|---|
+| Image | `docker inspect open-webui --format '{{.Config.Image}}'` | `ghcr.io/open-webui/open-webui:v0.13.5` | `…:v0.13.5` | VERIFIED |
+| Status / port | `docker ps --filter name=open-webui --format '{{.Status}} \| {{.Ports}}'` | `Up 2 minutes (healthy) \| 0.0.0.0:3030->8080/tcp` | `(healthy)`, `0.0.0.0:3030->8080/tcp`, no `[::]` | VERIFIED |
+| Health state | `docker inspect … '{{.State.Health.Status}} … {{.RestartCount}}'` | `healthy`, `restarts=0`, started 2026-12-03 16:17:35Z | healthy | VERIFIED |
+| Health endpoint | `curl -fsS http://127.0.0.1:3030/health` | `{"status":true}` | same | VERIFIED |
+| Version | `curl -fsS http://127.0.0.1:3030/api/version` | `{"version":"0.13.5","deployment_id":""}` | 0.13.5 | VERIFIED |
+| Version (config) | `curl -fsS …/api/config \| jq -r .version` | `0.13.5` | 0.13.5 | VERIFIED |
+| Migration | `docker logs open-webui 2>&1 \| grep -E 'Running upgrade\|Migration progress'` | 7 `Running upgrade` lines, `e42c8f710a36` → … → `5e7a2c9d4b13`; `Migration progress: moved the messages of 2 chats into chat_message` | 7 revisions ending at `5e7a2c9d4b13` | VERIFIED |
+| Alembic head | read-only sqlite (`mode=ro`) in the container: `select version_num from alembic_version` | `5e7a2c9d4b13` | `5e7a2c9d4b13` | VERIFIED |
+| Data present | read-only sqlite counts; `ls -la /app/backend/data` | `user 1`, `auth 1`, `chat 2`, `chat_message 10`; `webui.db` 954368 bytes; `.webui_secret_key` dated Nov 6 (kept) | existing account and chats kept | VERIFIED |
+| Volume | `docker inspect … '{{range .Mounts}}…'`; `docker volume inspect open-webui` | `volume open-webui -> /app/backend/data`, created 2026-11-05 | same volume as before | VERIFIED |
+| Ollama | `docker exec open-webui curl -fsS http://host.docker.internal:11434/api/version` | `{"version":"0.40.16"}` | answers | VERIFIED |
+| Filter unit | `systemctl is-active/is-enabled open-webui-firewall` | `active`, `enabled`, `Result=success` at 12:17:34 (boot) | active | VERIFIED |
+| Filter rules | `sudo iptables -S OPEN-WEBUI-INGRESS` | not run (sudo) | `192.168.10.70` RETURN + DROP | NOT_VERIFIED |
+| Proxy path | `curl -sS https://openwebui.internal/health` from the laptop | HTTP 200, `{"status":true}` | answers through Caddy | VERIFIED (laptop as client; `ssh caddy-70 …` not run) |
+| Second run `changed=0` | `make play-open-webui` | not run (vault + sudo; out of scope) | `changed=0` | NOT_VERIFIED here |
+| Sign-in in a browser, model selector | manual | not done | works | NOT_VERIFIED |
+| Backup kept | `ls -la ~/backups/open-webui/` | archive present, root 0600 | keep it | VERIFIED |
+
+Laptop LAN address at check time: `wlo1 192.168.10.217/24`.
+
+### Repository changes
+
+- `BACKLOG.md`: entry "In progress › Open WebUI v0.13.5" removed (rule: remove
+  once done); "Last review" set to 2026-12-03. No other entry touched. The Watch
+  entry "`openwebui.internal` end to end" is left as is: its pending items (WebUI
+  URL setting, browser login, streamed chat) are not checked here, although the
+  proxy health check above now answers.
+- This "Delivery" section, and `closeout-brief.md` copied into this folder.
+- No role, playbook, config or vault change.
+
+### Project checks
+
+- `pre-commit run --files BACKLOG.md docs/missions/2026-11-28-open-webui-0-13-5/report.md docs/missions/2026-11-28-open-webui-0-13-5/closeout-brief.md`:
+  raw output of both runs in `closeout-precommit.txt` in this folder.
+  - Run 1: exit 1, Ansible-lint failed with `Failed to spawn: .venv/bin/ansible-lint`.
+    The new worktree had no venv; `uv run` created an empty Python 3.15 `.venv`
+    (the BACKLOG Watch entry "A fresh `uv sync` picks the newest Python (3.15)").
+  - Fix: `uv sync --python 3.12` in the worktree (3.12.12, as the main checkout
+    and the other worktrees), then `ANSIBLE_VAULT_PASSWORD_FILE` set to the dummy
+    file of `docs/agent-workflow.md` §4.1.
+  - Run 2: exit 0, every hook Passed or Skipped (no files).
+- The same hooks ran again at commit time; none was skipped.
+
+### Git state of the close-out
+
+- Branch `docs/open-webui-0-13-5-closeout` from `origin/main` `936fc81`, worktree
+  `../laptop-bootstrap-worktrees/open-webui-closeout`. The main checkout and the
+  `open-webui-0-13-5` worktree were not touched.
+- Remote `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git`.
+- PR #73, <https://github.com/TiPunchLabs/laptop-bootstrap/pull/73>, to `main`.
+  Not merged: the merge is the owner's.
+- Content commit `bc305a9`. Version: the PR head SHA is the commit that adds
+  these lines; a commit cannot name its own SHA, so it is in `git log`, the PR
+  page and the executor's signal to the pilot.
