@@ -1,0 +1,18 @@
+Solving dependencies...
+The following packages were automatically installed and are no longer required:
+  libqt5concurrent5t64 libzxcvbn0
+Use 'apt autoremove' to remove them.
+The following additional packages will be installed:
+  qt6-image-formats-plugins
+The following packages will be REMOVED:
+  keepassxc-full
+The following NEW packages will be installed:
+  qt6-image-formats-plugins
+The following packages will be upgraded:
+  keepassxc
+1 upgraded, 1 newly installed, 1 to remove and 33 not upgraded.
+Remv keepassxc-full [2.7.10+dfsg1-2ubuntu1] [keepassxc:amd64 ]
+Inst keepassxc [2.7.10+dfsg1-2ubuntu1] (2.8.0-1ppa1~resolute1 KeePassXC:26.04/resolute [amd64])
+Inst qt6-image-formats-plugins (6.10.2-1 Ubuntu:26.04/resolute [amd64])
+Conf keepassxc (2.8.0-1ppa1~resolute1 KeePassXC:26.04/resolute [amd64])
+Conf qt6-image-formats-plugins (6.10.2-1 Ubuntu:26.04/resolute [amd64])

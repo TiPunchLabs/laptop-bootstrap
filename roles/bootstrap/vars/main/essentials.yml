@@ -6,7 +6,6 @@ bootstrap_packages:
   - terminator
   - curl
   - httpie
-  - keepassxc
   - podman
   - podman-compose
   - net-tools

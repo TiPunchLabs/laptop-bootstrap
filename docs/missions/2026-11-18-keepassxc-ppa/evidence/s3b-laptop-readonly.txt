@@ -1,0 +1,26 @@
+2026-12-03T16:30:40-04:00
+resolute
+keepassxc:
+  Installed: 2.7.10+dfsg1-2ubuntu1
+  Candidate: 2.7.10+dfsg1-2ubuntu1
+  Version table:
+ *** 2.7.10+dfsg1-2ubuntu1 500
+        500 http://archive.ubuntu.com/ubuntu resolute/universe amd64 Packages
+        500 http://archive.ubuntu.com/ubuntu resolute/universe i386 Packages
+        100 /var/lib/dpkg/status
+keepassxc-full:
+  Installed: 2.7.10+dfsg1-2ubuntu1
+  Candidate: 2.7.10+dfsg1-2ubuntu1
+  Version table:
+ *** 2.7.10+dfsg1-2ubuntu1 500
+        500 http://archive.ubuntu.com/ubuntu resolute/universe amd64 Packages
+        100 /var/lib/dpkg/status
+ii  keepassxc 2.7.10+dfsg1-2ubuntu1
+ii  keepassxc-full 2.7.10+dfsg1-2ubuntu1
+un  keepassxc-minimal
+no keepassxc source
+no keepassxc keyring
+XDG_SESSION_TYPE=wayland
+gnome-shell 50.1-0ubuntu1.5
+xdg-desktop-portal 1.21.1+ds-1ubuntu3.1
+xdg-desktop-portal-gnome 50.0-0ubuntu1

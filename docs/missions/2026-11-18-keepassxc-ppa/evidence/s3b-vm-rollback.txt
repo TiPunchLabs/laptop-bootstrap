@@ -1,0 +1,63 @@
+[fog][WARNING] Unrecognized arguments: libvirt_ip_command
++ sudo rm /etc/apt/sources.list.d/keepassxc.sources /etc/apt/keyrings/keepassxc.gpg
++ sudo apt-get update -qq
+++ apt-cache policy keepassxc
+++ awk '/ 2\.7/{print $1; exit}'
+target=2.7.6+dfsg.1-1build3
++ V=2.7.6+dfsg.1-1build3
++ '[' 2.7.6+dfsg.1-1build3 = '***' ']'
++ echo target=2.7.6+dfsg.1-1build3
++ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades keepassxc=2.7.6+dfsg.1-1build3
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following packages were automatically installed and are no longer required:
+  libb2-1 libmng2 libopengl0 libproxy1v5 libqt6concurrent6t64 libqt6core6t64
+  libqt6dbus6t64 libqt6gui6t64 libqt6network6t64 libqt6opengl6t64 libqt6qml6
+  libqt6qmlmodels6 libqt6quick6 libqt6svg6 libqt6svgwidgets6
+  libqt6waylandclient6 libqt6waylandcompositor6
+  libqt6waylandeglclienthwintegration6
+  libqt6waylandeglcompositorhwintegration6 libqt6widgets6t64
+  libqt6wlshellintegration6 libts0t64 libwebpdemux2 libwebpmux3
+  qt6-gtk-platformtheme qt6-image-formats-plugins qt6-qpa-plugins
+  qt6-translations-l10n qt6-wayland
+Use 'sudo apt autoremove' to remove them.
+Suggested packages:
+  webext-keepassxc-browser xclip
+The following packages will be DOWNGRADED:
+  keepassxc
+0 upgraded, 0 newly installed, 1 downgraded, 0 to remove and 242 not upgraded.
+Need to get 0 B/6916 kB of archives.
+After this operation, 7697 kB disk space will be freed.
+dpkg: warning: downgrading keepassxc from 2.8.0-1ppa1~noble1 to 2.7.6+dfsg.1-1build3
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 127215 files and directories currently installed.)
+Preparing to unpack .../keepassxc_2.7.6+dfsg.1-1build3_amd64.deb ...
+Unpacking keepassxc (2.7.6+dfsg.1-1build3) over (2.8.0-1ppa1~noble1) ...
+Setting up keepassxc (2.7.6+dfsg.1-1build3) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+Processing triggers for shared-mime-info (2.4-4) ...
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart systemd-logind.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
++ apt-cache policy keepassxc
+keepassxc:
+  Installed: 2.7.6+dfsg.1-1build3
+  Candidate: 2.7.6+dfsg.1-1build3
+  Version table:
+ *** 2.7.6+dfsg.1-1build3 500
+        500 http://us.archive.ubuntu.com/ubuntu noble/universe amd64 Packages
+        100 /var/lib/dpkg/status
++ keepassxc-cli --version
+2.7.6
