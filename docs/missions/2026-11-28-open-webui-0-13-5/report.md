@@ -765,7 +765,7 @@ Final verdict: PASS. v0.13.5 runs on the laptop on `0.0.0.0:3030`, healthy, with
 the migrated data. Only the checks that need sudo or `pass` stay NOT_VERIFIED
 (listed below); none of them gates an acceptance criterion already VERIFIED.
 
-- Version: see "Git state of the close-out" at the end of this section.
+- Version: PR #73 head, see "Git state of the close-out" at the end of this section.
 - Close-out brief: `closeout-brief.md` in this folder (owner approval « go A »,
   2026-12-03: docs branch, push, PR; no merge).
 - Executor: Claude Code, model Opus 5.5 (`claude-opus-5-5`). No subagent was
@@ -839,4 +839,8 @@ Laptop LAN address at check time: `wlo1 192.168.10.217/24`.
   `../laptop-bootstrap-worktrees/open-webui-closeout`. The main checkout and the
   `open-webui-0-13-5` worktree were not touched.
 - Remote `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git`.
-- Version, PR: in the follow-up commit below (a commit cannot name its own SHA).
+- PR #73, <https://github.com/TiPunchLabs/laptop-bootstrap/pull/73>, to `main`.
+  Not merged: the merge is the owner's.
+- Content commit `bc305a9`. Version: the PR head SHA is the commit that adds
+  these lines; a commit cannot name its own SHA, so it is in `git log`, the PR
+  page and the executor's signal to the pilot.
