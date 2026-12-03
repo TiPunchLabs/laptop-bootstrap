@@ -3,6 +3,8 @@
 Verdict: PARTIAL
 Version: ee4efdf7702a83e9d2653378570fb4535923696a (code commit on feat/keepassxc-ppa after the S3b rebase onto origin/main e5f08b7; `git diff e5f08b7..ee4efdf7702a83e9d2653378570fb4535923696a`). Previous Version (S3, before rebase): 511a8fef085d428acc214636e91cea281f01b32c. See section "S3b (2026-12-03)".
 
+S3b note (2026-12-03): the sections from here to "C2" describe S3 (base 0b892c6, before the commit and the rebase). Where they disagree with "S3b (2026-12-03)" at the end (base, commit state, smoke VM, review status, Wayland), S3b supersedes them. Review 1 ran (review-1.md); review 2 is pending.
+
 Review 1 F1 is resolved by the owner decision of 2026-11-20 (UPGRADE-POLICY: accept `state: latest`). Reason for PARTIAL: everything the smoke VM (noble) can prove is VERIFIED. The resolute-specific branch (replacing Ubuntu keepassxc-full by the PPA keepassxc) was not executed by Ansible on a resolute machine; it is covered by an apt simulation and a scratch dpkg test only (AC6 partly NOT_VERIFIED, see below). Review by Codex not yet run (AC9).
 
 ## Executive summary
@@ -85,9 +87,9 @@ keepassxc tag row in the README.
 2. Read-only before: `apt-cache policy keepassxc keepassxc-full` (expected now: Installed 2.7.10+dfsg1-2ubuntu1 for both).
 3. After merging or checking out the branch: `make play-keepassxc` (= `uv run --no-sync .venv/bin/ansible-playbook -i inventory.yml playbook.yml --tags keepassxc`). Expected: key and source added, `keepassxc-full` removed, `keepassxc` 2.8.0-1ppa1~resolute1 installed.
 4. Verify: `apt-cache policy keepassxc keepassxc-full`; `dpkg -S /usr/bin/keepassxc` must say `keepassxc` (not keepassxc-full); `keepassxc-cli --version` must say 2.8.0. Run it a second time: expect changed=0.
-5. Wayland Auto-Type (AC6 owner-side part, added in S3b; NOT_VERIFIED, laptop only). The laptop runs a GNOME Wayland session (GNOME Shell 50.1, xdg-desktop-portal-gnome 50.0). Source: KeePassXC user guide, Auto-Type, "Wayland Support" (docs/topics/AutoType.adoc, https://github.com/keepassxreboot/keepassxc/blob/develop/docs/topics/AutoType.adoc): under Wayland, Auto-Type uses the XDG Remote Desktop and Global Shortcuts portals; GNOME supported since 48, reconfiguration on GNOME 48 to 50 through GNOME Settings -> Apps -> KeePassXC.
+5. Wayland Auto-Type (AC6 owner-side part, added in S3b; NOT_VERIFIED, laptop only). The laptop runs a GNOME Wayland session (GNOME Shell 50.1, xdg-desktop-portal-gnome 50.0). Source: KeePassXC user guide, Auto-Type, "Wayland Support" (docs/topics/AutoType.adoc on the `develop` branch, https://github.com/keepassxreboot/keepassxc/blob/develop/docs/topics/AutoType.adoc, read through context7 on 2026-12-03; not a 2.8.0-tagged copy): under Wayland, Auto-Type uses the XDG Remote Desktop and Global Shortcuts portals; GNOME supported since 48, reconfiguration on GNOME 48 to 50 through GNOME Settings -> Apps -> KeePassXC.
    1. Start KeePassXC 2.8.0 and unlock the database. Settings -> Auto-Type: the desktop portal backend options are shown (Keep remote desktop connection open, Remote desktop mode, Use remote desktop for clipboard access).
-   2. Focus a test text field (for example a gedit or text-editor window, not a real login form), press the global Auto-Type shortcut (Ctrl+Shift+V). The first time, GNOME asks for the remote desktop permission ("allow remote interaction"): accept.
+   2. Focus a test text field (for example a text-editor window, not a real login form), press the global Auto-Type shortcut (Ctrl+Shift+V). The first time, GNOME shows a remote desktop permission request for KeePassXC: accept it (exact dialog wording not documented in the guide).
    3. If the shortcut does nothing or is not registered: GNOME Settings -> Apps -> KeePassXC, configure the global shortcut there, then retry.
    4. Expected: the Auto-Type selection dialog opens with all entries of the unlocked databases; pick a test entry; the sequence is typed into the test field.
    Wayland limits (same source): no window-title matching, so the selection dialog appears on every Auto-Type (filter with the keyboard; "remember last used entry" helps); no active-window tracking, so a focus change during typing sends the rest of the sequence to the new window; input methods (ibus, fcitx5) may corrupt simulated keys.
@@ -138,7 +140,8 @@ Trigger: resume brief `resume-brief-2026-12-03.md` (owner « go » on plan A): b
 - Conflict resolution, both sides kept:
   - `Makefile`: `.PHONY` = main's list (`... play-open-webui play-portainer play-litellm`) + `play-keepassxc`; the `TAGS :=` and `play ##` blocks keep `play-portainer`, `play-litellm` then add `play-keepassxc`.
   - `README.md`: main's role tree (portainer, litellm, docker_port_filter) with `keepassxc` added to the `devtools · docker · git · keepassxc · libvirt ...` line; tag table keeps the `portainer` and `litellm` rows, then the `keepassxc` row.
-- Auto-merged without conflict: `roles/bootstrap/tasks/main.yml` (keepassxc include stays between postman_cli and obsidian, tag on the task and under `apply: tags`), `roles/bootstrap/vars/main/essentials.yml` (keepassxc removed). `git range-diff 0b892c6..7f23e28 origin/main..HEAD`: the only difference in the feat commit is the Makefile context lines.
+- Auto-merged without conflict: `roles/bootstrap/tasks/main.yml` (keepassxc include stays between postman_cli and obsidian, tag on the task and under `apply: tags`), `roles/bootstrap/vars/main/essentials.yml` (keepassxc removed).
+- `git range-diff 0b892c6..7f23e28 origin/main..5ba39fc` (evidence/s3b-range-diff.txt): the docs commit is identical (`=`); in the feat commit the patch differs only in `Makefile` and `README.md` hunks (main's portainer/litellm lines in the context and in the `.PHONY` line), the added keepassxc lines are the same; no difference in `roles/`.
 - Role behaviour: unchanged by the rebase (`roles/keepassxc/` identical; main did not touch `roles/apt_keyring`). Finding, not a behaviour change: the smoke `Vagrantfile` from main now gives each worktree its own libvirt domain (`smoke-keepassxc-ppa_default`), so S3b used a fresh VM instead of the portainer `smoke_default` reuse of S3 (see Smoke).
 - Finding (pre-existing since S3, not fixed, docs only): `CLAUDE.md` "What this is" include tree does not list `keepassxc`; main updated that tree for portainer/litellm. Out of the S3b scope (rebase + verification); suggested as a follow-up in this PR.
 
@@ -156,7 +159,10 @@ Trigger: resume brief `resume-brief-2026-12-03.md` (owner « go » on plan A): b
 | yamllint | `.venv/bin/yamllint .` | exit 0, no output (evidence/s3b-yamllint.log) | VERIFIED |
 | ansible-lint | `.venv/bin/ansible-lint` | exit 0, "Passed: 0 failure(s), 0 warning(s) in 107 files", profile production; the expected vault `Decryption failed` warning (evidence/s3b-ansible-lint.log) | VERIFIED |
 | syntax | `.venv/bin/ansible-playbook playbook.yml --syntax-check` | exit 0, `playbook: playbook.yml` (evidence/s3b-syntax.log) | VERIFIED |
-| pre-commit | `git add` of the S3b mission files, then `pre-commit run --files <staged files>` | first run exit 1: end-of-file/trailing-whitespace auto-fixed in 3 evidence files; gitleaks `generic-api-key` on the report line quoting the public PPA key fingerprint (false positive, line reworded to reference the value instead, hook config unchanged); second run exit 0, gitleaks Passed on the staged files (evidence/s3b-precommit.log). The rebased role files were not re-scanned (unchanged content) | VERIFIED |
+| pre-commit, S3b mission files | `git add` of the S3b mission files, then `pre-commit run --files <staged files>` | first run exit 1 (log overwritten by the second run; reported from the terminal output): end-of-file/trailing-whitespace auto-fixed in 3 evidence files, gitleaks `generic-api-key` on the report line quoting the public PPA key fingerprint (false positive; line reworded to reference the value, hook config unchanged). Second run exit 0 with gitleaks Passed on the staged files (evidence/s3b-precommit.log); the commit hooks passed again at commit time | VERIFIED |
+| pre-commit, rebased code files | `pre-commit run --files $(git diff --name-only origin/main..ee4efdf)` (Makefile, README.md, roles/keepassxc/*, roles/bootstrap/*, mission files) | exit 0, all hooks Passed (evidence/s3b-precommit-code.log). Files were already committed, nothing staged: gitleaks scans staged files only, so its Passed does not establish secret-scan coverage of these files | VERIFIED except secret scan (NOT_VERIFIED) |
+| Makefile tool paths | `bin/check_make_venv_tools.sh` | exit 0 (evidence/s3b-make-venv-tools.log) | VERIFIED |
+| Make target | `make help \| grep keepassxc` | `play-keepassxc  Run only the keepassxc role (PPA + replaces keepassxc-full)` | VERIFIED |
 
 ### Smoke VM (delegated, see Delegations; outputs re-read by the executor)
 
@@ -165,7 +171,7 @@ Fresh domain `smoke-keepassxc-ppa_default` (bento/ubuntu-24.04, noble), created 
 | Item | Evidence | Result | Status |
 |---|---|---|---|
 | Before | evidence/s3b-vm-before.txt | keepassxc Installed/Candidate 2.7.6+dfsg.1-1build3 (noble/universe), `dpkg -S /usr/bin/keepassxc` = keepassxc, CLI 2.7.6 | VERIFIED |
-| Run 1 `make smoke-replay TAGS=keepassxc` | evidence/s3b-smoke-1.log, exit 0 | `ok=25 changed=4 failed=0 skipped=2`; changed: python3-debian (fresh VM), apt_keyring "Install the candidate keyring", "Configure the KeePassXC PPA apt source (deb822)", "Install KeePassXC from the PPA"; skipped: split-package transition (not present on noble) | VERIFIED |
+| Run 1 `make smoke-replay TAGS=keepassxc` | evidence/s3b-smoke-1.log, exit 0 | `ok=25 changed=4 failed=0 skipped=2`; changed: python3-debian (fresh VM), apt_keyring "Install the candidate keyring", "Configure the KeePassXC PPA apt source (deb822)", "Install KeePassXC from the PPA"; skipped (2): apt_keyring "Take the binary keyring as the candidate" (key is ascii) and "Replace the Ubuntu split packages by the PPA keepassxc in one transaction" (no split package on noble) | VERIFIED |
 | Run 2 (same) | evidence/s3b-smoke-2.log, exit 0 | `ok=23 changed=0 failed=0 skipped=2`; no fatal/5xx lines (only vagrant-libvirt `[fog][WARNING] Unrecognized arguments: libvirt_ip_command`) | VERIFIED |
 | PPA candidate | evidence/s3b-vm-after.txt | Installed/Candidate 2.8.0-1ppa1~noble1 from `ppa.launchpadcontent.net/phoerious/keepassxc/ubuntu noble/main`; CLI `keepassxc-cli 2.8.0`; `/usr/bin/keepassxc` owned by keepassxc; `.sources` Suites noble, Signed-By /etc/apt/keyrings/keepassxc.gpg; key fingerprint D89C 66D0 E31F EA28 74EB D205 6192 2AB6 0068 FCD6 | VERIFIED |
 | Rollback (noble) | evidence/s3b-vm-rollback.txt, exit 0 | source + key removed in the VM, `apt-get update`, `apt-get install --allow-downgrades keepassxc=2.7.6+dfsg.1-1build3`: 1 downgraded; Installed/Candidate 2.7.6+dfsg.1-1build3 | VERIFIED (noble); resolute NOT_VERIFIED |
@@ -190,6 +196,7 @@ resolute; keepassxc and keepassxc-full both `ii` 2.7.10+dfsg1-2ubuntu1 (resolute
 | AC7 | VERIFIED noble / NOT_VERIFIED resolute | unchanged |
 | AC8 | VERIFIED for apt state | fresh read-only snapshot identical to S3 |
 | AC9 | NOT_VERIFIED | review 2 pending (S4) |
+| AC-SAFE | PARTIAL: executor-reported | Laptop apt state unchanged (read-only snapshot, VERIFIED). Outside this worktree's files S3b did: `git fetch origin` (updates the shared remote-tracking refs of the repository), created the libvirt domain `smoke-keepassxc-ppa_default` and its disk (halted, left in place), copied logs to `~/.local/share/laptop-bootstrap-agent/2026-11-18-keepassxc-ppa/`. It did not write to the main checkout or other worktrees, did not run `pre-commit install`, did not use the shared stash, did not read secrets (dummy vault file, credentials unset), did not bypass hooks. No main-tree baseline snapshot exists for this mission, so these are not independently verified |
 
 Verdict stays PARTIAL for the same reasons as S3 (resolute transition and Wayland Auto-Type are laptop-only checks; review 2 not run). No blocker found.
 
@@ -200,8 +207,8 @@ Verdict stays PARTIAL for the same reasons as S3 (resolute transition and Waylan
 
 ### Evidence (S3b)
 
-Committed: evidence/s3b-ppa-recheck.txt, s3b-laptop-readonly.txt, s3b-vm-before.txt, s3b-vm-after.txt, s3b-vm-rollback.txt. Gitignored logs (s3b-smoke-up, s3b-provision-shell, s3b-smoke-1, s3b-smoke-2, s3b-halt, s3b-yamllint, s3b-ansible-lint, s3b-syntax) kept in evidence/ and copied to `~/.local/share/laptop-bootstrap-agent/2026-11-18-keepassxc-ppa/`.
+Committed: evidence/s3b-ppa-recheck.txt, s3b-laptop-readonly.txt, s3b-vm-before.txt, s3b-vm-after.txt, s3b-vm-rollback.txt, s3b-range-diff.txt. Gitignored logs (s3b-smoke-up, s3b-provision-shell, s3b-smoke-1, s3b-smoke-2, s3b-halt, s3b-yamllint, s3b-ansible-lint, s3b-syntax, s3b-precommit, s3b-precommit-code, s3b-make-venv-tools) kept in evidence/ and copied to `~/.local/share/laptop-bootstrap-agent/2026-11-18-keepassxc-ppa/`.
 
 ### Git state (S3b)
 
-Branch feat/keepassxc-ppa on e5f08b7: ee4efdf (feat), 5ba39fc (docs), then a docs commit with this section, the S3b evidence and the resume brief. No push, no PR, no merge. Remote: `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git` (fetch only).
+Branch feat/keepassxc-ppa on e5f08b7: ee4efdf (feat), 5ba39fc (docs), then docs commits with this section, the S3b evidence and the resume brief (8ef747e and a follow-up correction commit). No push, no PR, no merge. Remote: `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git` (fetch only).

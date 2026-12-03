@@ -1,0 +1,58 @@
+1:  511a8fe ! 1:  ee4efdf feat(keepassxc): track upstream KeePassXC through the official PPA
+    @@ Makefile: help: ## Show this help
+      play: ## Run the full playbook (use TAGS=... to scope)
+      	$(VENV_RUN)/ansible-playbook -i $(INVENTORY) $(PLAYBOOK) $(ANSIBLE_FLAGS)
+
+    --.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui
+    -+.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui play-keepassxc
+    +-.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui play-portainer play-litellm
+    ++.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui play-portainer play-litellm play-keepassxc
+      play-cli-tools:      TAGS := cli-tools
+      play-docker:         TAGS := docker
+      play-git:            TAGS := git
+    -@@ Makefile: play-obsidian:       TAGS := obsidian
+    - play-syncthing:      TAGS := syncthing
+    - play-postman-cli:    TAGS := postman-cli
+    +@@ Makefile: play-postman-cli:    TAGS := postman-cli
+      play-open-webui:     TAGS := open-webui
+    + play-portainer:      TAGS := portainer
+    + play-litellm:        TAGS := litellm
+     +play-keepassxc:      TAGS := keepassxc
+      play-cli-tools:      play ## Run only the cli_tools role
+      play-docker:         play ## Run only the docker role
+      play-git:            play ## Run only the git role
+    -@@ Makefile: play-obsidian:       play ## Run only the obsidian role
+    - play-syncthing:      play ## Run only the syncthing role
+    - play-postman-cli:    play ## Run only the postman_cli role
+    +@@ Makefile: play-postman-cli:    play ## Run only the postman_cli role
+      play-open-webui:     play ## Run only the open_webui role (+ its docker dependency)
+    + play-portainer:      play ## Run only the portainer role (+ its docker dependency)
+    + play-litellm:        play ## Run only the litellm role (+ its docker dependency)
+     +play-keepassxc:      play ## Run only the keepassxc role (PPA + replaces keepassxc-full)
+
+      # ——— One-shot maintenance playbooks ———
+    @@ Makefile: play-obsidian:       play ## Run only the obsidian role
+
+      ## README.md ##
+     @@ README.md: mise is **not** a universal package manager here. Anything that needs system int
+    - │   ├── cli_tools/        # mise install + config + managed ~/.bashrc block
+    - │   ├── cleanup_legacy/   # removes pre-mise installs (destructive, see below)
+    - │   ├── open_webui/       # Open WebUI as a Docker container (pinned image, named volume)
+    + │   ├── portainer/        # Portainer CE as a Docker container (pinned LTS image, named volume)
+    + │   ├── litellm/          # LiteLLM proxy + Postgres as two Docker containers (images pinned by digest)
+    + │   ├── docker_port_filter/  # shared DOCKER-USER source filter for a published container port
+     -│   └── devtools · docker · git · libvirt · obsidian · postman_cli · syncthing · vagrant
+     +│   └── devtools · docker · git · keepassxc · libvirt · obsidian · postman_cli · syncthing · vagrant
+      ├── test/smoke/           # Vagrant + libvirt VM to replay the playbook safely
+      ├── uninstall-opera.yml   # one-shot maintenance playbook
+      ├── github-terraform/     # Terraform for the GitHub repository settings
+     @@ README.md: make play TAGS=<tag>         # second run of the same scope: expect changed=0
+    - | `update` | `apt update` + `apt upgrade` |
+    - | `docker`, `git`, `devtools`, `postman-cli`, `obsidian`, `syncthing`, `libvirt`, `vagrant` | The role of the same name (`vagrant` pulls in `libvirt`) |
+      | `open-webui` | `open_webui` (pulls in `docker`): Open WebUI container on <http://127.0.0.1:3030> (+ LAN filter when not on loopback), see [its README](roles/open_webui/README.md) |
+    + | `portainer` | `portainer` (pulls in `docker`): Portainer CE container on <https://127.0.0.1:9443>, admin from the vault hash (+ LAN filter when not on loopback, never without an admin), see [its README](roles/portainer/README.md) |
+    + | `litellm` | `litellm` (pulls in `docker`): LiteLLM proxy + Postgres containers on <http://127.0.0.1:4000> (+ LAN filter when not on loopback). **Runs only with `--tags litellm` (`make play-litellm`) for now**: untagged runs skip it (`never`). See [its README](roles/litellm/README.md) |
+     +| `keepassxc` | `keepassxc`: PPA `ppa:phoerious/keepassxc` (upstream 2.8+), replaces Ubuntu's `keepassxc-full`/`-minimal` in one apt transaction, see [its README](roles/keepassxc/README.md) |
+      | `internal-dns`, `sudo`, `journald` | The matching systemd/sudo drop-in from `bootstrap` |
+
+2:  7f23e28 = 2:  5ba39fc docs(missions): record keepassxc-ppa version after upgrade-policy decision
