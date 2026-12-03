@@ -212,3 +212,23 @@ Committed: evidence/s3b-ppa-recheck.txt, s3b-laptop-readonly.txt, s3b-vm-before.
 ### Git state (S3b)
 
 Branch feat/keepassxc-ppa on e5f08b7: ee4efdf (feat), 5ba39fc (docs), then docs commits with this section, the S3b evidence and the resume brief (8ef747e and a follow-up correction commit). No push, no PR, no merge. Remote: `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git` (fetch only).
+
+## Delivery (2026-12-03, owner decisions « go PR go merge et go sauvegarde », relayed by pilotage)
+
+Review 2 (review-2.md): PASS_WITH_RESERVATIONS on Version ee4efdf7702a83e9d2653378570fb4535923696a, no open finding; AC9 VERIFIED by the reviewer; AC6 (resolute transition, Wayland Auto-Type) stays NOT_VERIFIED until the owner apply.
+
+### Database backup (owner-authorized, copy only)
+
+- Located with `ls`/`find` and the path keys of `~/.cache/keepassxc/keepassxc.ini` (`LastActiveDatabase`, `LastOpenedDatabases` = `~/Sync/keepass/vault.kdbx`; `LastKeyFiles` empty: no key file configured, none copied). `LastDatabases` also lists `~/Workspace/share/myKeePassXC.kdbx`, which does not exist. No `.kdbx` was opened, read, decrypted or modified.
+- Destination: `~/backups/keepassxc/2026-12-03-pre-2.8/` (dirs 700, files 600), outside every Syncthing folder: the Syncthing config has two folders, `~/Sync/keepass` (id keepass-sync) and `~/Workspace/03-second-brain`; the `path="~"` entry is the `<defaults>` folder template, not a shared folder.
+- `cp -p`, then `sha256sum` source vs copy:
+
+| Source | Copy (under the destination) | Size (bytes) | Source mtime | sha256 |
+|---|---|---|---|---|
+| ~/Sync/keepass/vault.kdbx (active database) | Sync-keepass/vault.kdbx | 59413 | 2026-12-03 16:20:35 | MATCH |
+| ~/Sync/keepass/vault.sync-conflict-20260524-195826-QFZNBYY.kdbx | Sync-keepass/ (same name) | 21349 | 2026-01-14 05:06:15 | MATCH |
+| ~/backupia/keepassXC/MySafe.kdbx | backupia-keepassXC/MySafe.kdbx | 17669 | 2025-09-13 21:18:13 | MATCH |
+| ~/backupia/keepassXC/myKeePassXC.kdbx | backupia-keepassXC/myKeePassXC.kdbx | 18517 | 2025-11-28 17:40:05 | MATCH |
+| ~/backupia/keepassXC/myKeepassData.kdbx | backupia-keepassXC/myKeepassData.kdbx | 21157 | 2025-12-12 14:21:53 | MATCH |
+
+- Unsaved changes: not checkable from here. At backup time only `/usr/bin/keepassxc-proxy` (browser integration) was running, no `keepassxc` GUI process was visible. The backup reflects the files on disk at 2026-12-03 ~17:00. The owner should save and close KeePassXC before `make play-keepassxc`; if anything was changed after the backup, copy `vault.kdbx` again first.
