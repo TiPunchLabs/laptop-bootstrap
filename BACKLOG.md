@@ -4,18 +4,9 @@ Open work, cleanup and deferred improvements. GitHub issues are disabled on this
 repo, so this file is the single place to track them. Remove an entry once it is
 done (git history keeps the trace).
 
-Last review: 2026-11-28.
+Last review: 2026-12-03.
 
 ## In progress
-
-### Open WebUI v0.13.5 (mission `2026-11-28-open-webui-0-13-5`)
-- Status: `open_webui_version` v0.13.5 merged to `main` (3 Codex reviews, last
-  PASS_WITH_RESERVATIONS); VM upgrade, idempotence and backup-based rollback verified. The laptop still
-  runs v0.13.0 (container published on `192.168.10.217:3030`, not the
-  `0.0.0.0:3030` the repo sets: the apply recreates it on `0.0.0.0`).
-- Next step: owner runs the "Owner apply after merge" block of the mission
-  report (needs `pass` and sudo), then removes this entry.
-  Source: `docs/missions/2026-11-28-open-webui-0-13-5/`.
 
 ### `portainer.internal` (mission `2026-11-16-portainer-local`)
 - Status: role `portainer` (2.45.3 LTS) and the shared `docker_port_filter` are on
