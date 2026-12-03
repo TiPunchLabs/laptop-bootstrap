@@ -152,6 +152,20 @@
   tags:
     - portainer
 
+# `never`: an untagged run skips LiteLLM. Its vault secrets are filled by the
+# owner and the compose stack is taken over once (role README → Cutover); until
+# then the role would fail closed on every full run. Run it with --tags litellm
+# (make play-litellm). Drop `never` after the cutover to include it in full runs.
+- name: Run LiteLLM proxy + Postgres (Docker containers)
+  ansible.builtin.include_role:
+    name: litellm
+    apply:
+      tags:
+        - litellm
+  tags:
+    - litellm
+    - never
+
 - name: Install devtools
   ansible.builtin.include_role:
     name: devtools

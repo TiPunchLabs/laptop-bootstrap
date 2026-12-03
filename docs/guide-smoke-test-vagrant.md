@@ -217,6 +217,50 @@ Your repo contains files owned by root (e.g., from a previous misconfigured boot
 sudo chown -R "$USER:$USER" .
 ```
 
+### `argument 'pull' is of type <class 'str'> ... not a valid boolean`
+
+The VM's distro ansible-core brings an older `community.docker` (3.7.0 on Ubuntu
+24.04) that does not know `pull: missing`, used by `open_webui`, `portainer` and
+`litellm`. `make smoke-replay` therefore cannot validate these roles; a failure or a
+pass of that target says nothing about them. Upgrading the VM's collections is out
+of scope so far.
+
+The results recorded for these roles (e.g.
+`docs/missions/2026-11-28-litellm-local/report.md`) come from a host-venv SSH driver:
+run the host's `.venv/bin/ansible-playbook` (the laptop's collections) against the
+smoke VM over SSH:
+
+```bash
+# from the worktree, VM up; prints the VM's address and key
+(cd test/smoke && vagrant ssh-config)
+# 1. copy of the worktree without .git, .venv and the vault (like the rsync excludes)
+rsync -a --delete --exclude .git --exclude .venv --exclude 'group_vars/all/vault/' \
+  --exclude test/smoke/.vagrant ./ "$COPY/"
+# 2. inventory: host `local` = the VM (never the repo inventory.yml, which is the laptop)
+cat > "$INV" <<EOF
+all:
+  hosts:
+    local:
+      ansible_host: <HostName from ssh-config>
+      ansible_user: vagrant
+      ansible_ssh_private_key_file: <IdentityFile from ssh-config>
+      ansible_ssh_common_args: "-o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+      ansible_python_interpreter: /usr/bin/python3
+EOF
+# 3. prove the target before any play: must print laptop-bootstrap-smoke
+ANSIBLE_CONFIG=test/smoke/ansible.cfg .venv/bin/ansible -i "$INV" local -m ansible.builtin.command -a hostname
+# 4. play, with the same dummy vault_* values as test/smoke/Vagrantfile in a vars file
+cd "$COPY" && ANSIBLE_CONFIG=$COPY/test/smoke/ansible.cfg \
+  "$OLDPWD/.venv/bin/ansible-playbook" -i "$INV" playbook.yml --tags litellm -e @"$STUBS"
+```
+
+### "Name `smoke_default` of domain about to create is already taken"
+
+Another checkout's VM holds the name. The main checkout's VM is `smoke_default`; each worktree
+gets its own domain, `smoke-<worktree dir>_default` (`lv.default_prefix` in
+`test/smoke/Vagrantfile`), so worktrees no longer collide. A worktree created before that change
+still uses `smoke_default` until it is rebased.
+
 ### "No space left on device" during box download
 
 QCOW2 images end up under `/var/lib/libvirt/images/`. Check free space there, not in `$HOME`. Clean old smoke-test VMs:

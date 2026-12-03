@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+[[ ",${FAIL:-}," == *",curl,"* ]] && exit 7
+[ "$(cat "$ST/c/litellm-litellm-1" 2>/dev/null)" = running ] || [ "$(cat "$ST/c/litellm" 2>/dev/null)" = running ] || exit 7
+echo '{"status":"healthy","db":"connected"}'

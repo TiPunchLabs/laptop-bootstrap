@@ -1,0 +1,313 @@
+---
+- name: Validate LiteLLM settings
+  ansible.builtin.assert:
+    that:
+      - litellm_version is match('^v\d+\.\d+\.\d+$')
+      - litellm_image_digest is match('^sha256:[0-9a-f]{64}$')
+      - litellm_db_version is match('^\d+\.\d+')
+      - litellm_db_image_digest is match('^sha256:[0-9a-f]{64}$')
+      - litellm_bind_address is match('^(\d{1,3}\.){3}\d{1,3}$')
+      - litellm_host_port | int > 0
+      - litellm_host_port | int < 65536
+      - litellm_allowed_sources is sequence and litellm_allowed_sources is not string
+      - litellm_allowed_sources | reject('match', '^(\d{1,3}\.){3}\d{1,3}(/\d{1,2})?$') | list | length == 0
+      - not (litellm_lan_exposed | bool) or litellm_allowed_sources | length > 0
+      - litellm_model_list is sequence and litellm_model_list is not string
+      - litellm_settings is mapping
+      - litellm_proxy_base_url == '' or litellm_proxy_base_url is match('^https?://')
+      - litellm_disable_env_credential_login is boolean
+    fail_msg: >-
+      litellm_version must be a release tag such as v1.109.1; both image digests
+      must be sha256:<64 hex>; litellm_db_version must start with major.minor;
+      litellm_bind_address must be an IPv4 address and litellm_host_port a port;
+      litellm_allowed_sources must be a list of IPv4 addresses or CIDRs, not empty
+      when the bind address is not loopback; litellm_model_list a list,
+      litellm_settings a mapping; litellm_proxy_base_url ""
+      or an http(s) URL; litellm_disable_env_credential_login a boolean.
+    quiet: true
+
+# Without a master key LiteLLM runs with NO authentication at all
+# (user_api_key_auth: master_key is None), so this check is a security control.
+# no_log: an assert result can echo the evaluated values.
+- name: Validate the LiteLLM secrets (values never shown)
+  ansible.builtin.assert:
+    that:
+      - litellm_master_key is string and litellm_master_key is match('^sk-.+')
+      - litellm_salt_key is string and litellm_salt_key | length > 0
+      - litellm_db_password is string and litellm_db_password | length > 0
+      - litellm_disable_env_credential_login or (litellm_ui_username is string and litellm_ui_username | length > 0)
+      - litellm_disable_env_credential_login or (litellm_ui_password is string and litellm_ui_password | length > 0)
+      - litellm_provider_env is mapping
+      - litellm_provider_env.values() | select('string') | list | length == litellm_provider_env | length
+    fail_msg: >-
+      A LiteLLM secret is missing or malformed: litellm_master_key must start with
+      sk-; litellm_salt_key, litellm_db_password, litellm_ui_username and
+      litellm_ui_password must be non-empty (unless litellm_disable_env_credential_login);
+      litellm_provider_env values must be
+      strings in a mapping. Fill the vault_litellm_* entries (role README → Secrets).
+    quiet: true
+  no_log: true
+
+# community.docker talks to the Docker API through python3-requests.
+- name: Install the Python library used by community.docker
+  ansible.builtin.apt:
+    name: python3-requests
+    state: present
+
+# By digest: no pull when the compose stack already pulled these images.
+- name: Pull the pinned LiteLLM and Postgres images
+  community.docker.docker_image_pull:
+    name: "{{ item }}"
+    pull: not_present
+  loop:
+    - "{{ litellm_db_image_ref }}"
+    - "{{ litellm_image_ref }}"
+
+- name: Create the LiteLLM network
+  community.docker.docker_network:
+    name: "{{ litellm_network_name }}"
+    state: present
+
+# Two Postgres servers on one data directory corrupt it. Any container other
+# than ours that mounts the volume (running or stopped: a stopped one with a
+# restart policy comes back with Docker) blocks the run before anything starts.
+- name: List the containers that use the Postgres volume
+  ansible.builtin.command:
+    argv: [docker, ps, --all, --filter, "volume={{ litellm_db_volume_name }}", --format, "{% raw %}{{.Names}}{% endraw %}"]
+  register: litellm_volume_users
+  changed_when: false
+  check_mode: false
+
+- name: Refuse a Postgres volume used by another container
+  ansible.builtin.assert:
+    that: litellm_volume_users.stdout_lines | reject('equalto', litellm_db_container_name) | list | length == 0
+    fail_msg: >-
+      Volume {{ litellm_db_volume_name }} is used by
+      {{ litellm_volume_users.stdout_lines | reject('equalto', litellm_db_container_name) | join(', ') }}.
+      Stop and remove those containers first (for the compose stack: role README →
+      Cutover). Nothing was started.
+    quiet: true
+
+- name: Look for the Postgres volume
+  community.docker.docker_volume_info:
+    name: "{{ litellm_db_volume_name }}"
+  register: litellm_volume_info
+
+- name: Look for the pinned Postgres image
+  community.docker.docker_image_info:
+    name: "{{ litellm_db_image_ref }}"
+  register: litellm_db_image_info
+
+# An adopted data directory must match the image's major version: a different
+# major refuses to start or, worse, needs pg_upgrade. Read from the volume with a
+# throwaway container (no network, read-only mount). Fresh volume: no file, no
+# check. An existing file that cannot be read fails the task (no error swallowed);
+# an empty or malformed one fails the assert below.
+- name: Read the Postgres major version of the data directory
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --pull
+      - never
+      - --network
+      - none
+      - --volume
+      - "{{ litellm_db_volume_name }}:/data:ro"
+      - --entrypoint
+      - sh
+      - "{{ litellm_db_image_ref }}"
+      - -c
+      - "if [ -e /data/PG_VERSION ]; then cat /data/PG_VERSION; else echo NO_PG_VERSION; fi"
+  register: litellm_pg_version
+  changed_when: false
+  check_mode: false
+  # --check on a fresh host: the volume or the image may not exist yet.
+  when:
+    - litellm_volume_info.exists
+    - litellm_db_image_info.images | length > 0
+
+- name: Refuse a data directory from another Postgres major version
+  ansible.builtin.assert:
+    that: >-
+      litellm_pg_version is skipped
+      or litellm_pg_version.stdout | trim == 'NO_PG_VERSION'
+      or (litellm_pg_version.stdout | trim is match('^[0-9]+$')
+          and litellm_pg_version.stdout | trim == litellm_db_major)
+    fail_msg: >-
+      Volume {{ litellm_db_volume_name }} holds a data directory whose PG_VERSION
+      is "{{ litellm_pg_version.stdout | default('') | trim }}", the image is
+      Postgres {{ litellm_db_major }}. An empty or malformed file is refused too;
+      upgrading needs a dump/restore (role README).
+    quiet: true
+
+# recreate: never (default) and no labels managed: an adopted compose volume
+# keeps its labels.
+- name: Create the Postgres volume
+  community.docker.docker_volume:
+    name: "{{ litellm_db_volume_name }}"
+    state: present
+
+- name: Create the LiteLLM configuration directory
+  ansible.builtin.file:
+    path: "{{ litellm_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render the LiteLLM configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ litellm_config_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: litellm_config
+
+# Never published. POSTGRES_PASSWORD only initialises an empty data directory; on
+# an adopted volume it must equal the existing role password (readiness below
+# proves it). no_log: the module returns the container's environment.
+- name: Run the LiteLLM Postgres container and wait until it is healthy
+  community.docker.docker_container:
+    name: "{{ litellm_db_container_name }}"
+    image: "{{ litellm_db_image_ref }}"
+    pull: missing
+    state: healthy
+    healthy_wait_timeout: "{{ litellm_health_timeout }}"
+    restart_policy: unless-stopped
+    container_default_behavior: no_defaults
+    stop_timeout: 60
+    networks:
+      - name: "{{ litellm_network_name }}"
+    mounts:
+      - type: volume
+        source: "{{ litellm_db_volume_name }}"
+        target: /var/lib/postgresql/data
+    env:
+      POSTGRES_DB: "{{ litellm_db_name }}"
+      POSTGRES_USER: "{{ litellm_db_user }}"
+      POSTGRES_PASSWORD: "{{ litellm_db_password }}"
+    healthcheck:
+      # TCP: on a fresh volume the init-time server (socket only) must not count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U {{ litellm_db_user }} -d {{ litellm_db_name }}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+  register: litellm_db_container
+  no_log: true
+
+# Before the app container: the filter must be in place when the port leaves loopback.
+- name: Filter LAN access to the published port
+  ansible.builtin.import_role:
+    name: docker_port_filter
+    tasks_from: present
+  vars:
+    docker_port_filter_name: litellm
+    docker_port_filter_chain: LITELLM-INGRESS
+    docker_port_filter_label: LiteLLM
+    docker_port_filter_owner_role: litellm
+    docker_port_filter_container_name: "{{ litellm_container_name }}"
+    docker_port_filter_bind_address: "{{ litellm_bind_address }}"
+    docker_port_filter_host_port: "{{ litellm_host_port }}"
+    docker_port_filter_container_port: "{{ litellm_container_port }}"
+    docker_port_filter_allowed_sources: "{{ litellm_allowed_sources }}"
+    # The container's environment holds the master, salt and provider keys.
+    docker_port_filter_container_info_no_log: true
+  when: litellm_lan_exposed | bool
+
+# Secrets go through the environment (LiteLLM has no _FILE variant): visible to
+# `docker inspect`, i.e. to root and the docker group. no_log: the module returns
+# that environment. restart: Docker does not see a changed bind-mounted file, and
+# LiteLLM creates its schema only at start, so a recreated DB container (e.g. a
+# new volume) needs an app restart too (seen on the smoke VM: 0 tables otherwise).
+- name: Run the LiteLLM container
+  community.docker.docker_container:
+    name: "{{ litellm_container_name }}"
+    image: "{{ litellm_image_ref }}"
+    pull: missing
+    state: started
+    restart: "{{ litellm_config is changed or litellm_db_container is changed }}"
+    restart_policy: unless-stopped
+    container_default_behavior: no_defaults
+    command: [--config, /app/config.yaml, --port, "{{ litellm_container_port }}"]
+    networks:
+      - name: "{{ litellm_network_name }}"
+    published_ports:
+      - "{{ litellm_bind_address }}:{{ litellm_host_port }}:{{ litellm_container_port }}"
+    mounts:
+      - type: bind
+        source: "{{ litellm_config_file }}"
+        target: /app/config.yaml
+        read_only: true
+    etc_hosts:
+      host.docker.internal: host-gateway
+    env: >-
+      {{ {'LITELLM_MASTER_KEY': litellm_master_key,
+          'LITELLM_SALT_KEY': litellm_salt_key,
+          'DATABASE_URL': 'postgresql://' ~ (litellm_db_user | urlencode | replace('/', '%2F')) ~ ':'
+                          ~ (litellm_db_password | urlencode | replace('/', '%2F')) ~ '@'
+                          ~ litellm_db_container_name ~ ':5432/' ~ litellm_db_name}
+         | combine({} if litellm_disable_env_credential_login | bool
+                   else {'UI_USERNAME': litellm_ui_username, 'UI_PASSWORD': litellm_ui_password})
+         | combine({'PROXY_BASE_URL': litellm_proxy_base_url} if litellm_proxy_base_url | length > 0 else {})
+         | combine({'NO_DOCS': 'True', 'NO_REDOC': 'True', 'NO_OPENAPI': 'True'} if litellm_disable_api_docs | bool else {})
+         | combine(litellm_provider_env) }}
+  no_log: true
+
+# The image has no health check; wait from the host on the unauthenticated
+# readiness probe, which also proves the DB password (db: connected).
+- name: Wait until LiteLLM is ready and connected to its database
+  ansible.builtin.uri:
+    url: "{{ litellm_local_url }}/health/readiness"
+    return_content: true
+  register: litellm_readiness
+  until:
+    - litellm_readiness.status | default(0) == 200
+    - (litellm_readiness.json | default({})).db | default('') == 'connected'
+  retries: "{{ (litellm_health_timeout | int / 5) | round(0, 'ceil') | int }}"
+  delay: 5
+  changed_when: false
+  # --check creates no container: nothing to wait for.
+  when: not ansible_check_mode
+
+# /health/readiness carries no version in v1.109.1: prove the running image instead.
+- name: Read the running LiteLLM container
+  community.docker.docker_container_info:
+    name: "{{ litellm_container_name }}"
+  register: litellm_running
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Read the pinned LiteLLM image
+  community.docker.docker_image_info:
+    name: "{{ litellm_image_ref }}"
+  register: litellm_image_info
+  when: not ansible_check_mode
+
+- name: Check that LiteLLM runs the pinned image
+  ansible.builtin.assert:
+    that:
+      - litellm_running.exists
+      - litellm_running.container.Config.Image == litellm_image_ref
+      - litellm_image_info.images | length == 1
+      - litellm_running.container.Image == litellm_image_info.images[0].Id
+    fail_msg: >-
+      The {{ litellm_container_name }} container does not run {{ litellm_image_ref }}
+      ({{ litellm_version }}).
+    quiet: true
+  # Design §11: every task that reads the container's facts carries no_log.
+  no_log: true
+  when: not ansible_check_mode
+
+# After the container: the port is back on loopback before the filter goes away.
+- name: Remove the LAN filter when the port is on loopback
+  ansible.builtin.import_role:
+    name: docker_port_filter
+    tasks_from: absent
+  vars:
+    docker_port_filter_name: litellm
+    docker_port_filter_chain: LITELLM-INGRESS
+  when: not litellm_lan_exposed | bool

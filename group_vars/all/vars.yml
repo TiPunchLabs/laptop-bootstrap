@@ -33,3 +33,55 @@ open_webui_url: "https://openwebui.internal"
 # two lines. See roles/portainer/README.md.
 portainer_bind_address: "0.0.0.0"
 portainer_allowed_sources: ["192.168.10.70"]
+
+# LiteLLM (roles/litellm), takeover of the /opt/litellm compose stack (mission
+# 2026-11-28-litellm-local). Secrets: vault aliases only; empty until the owner
+# fills the vault_litellm_* entries (role README → Secrets); the role then fails
+# closed. The role only runs with --tags litellm (make play-litellm) until the
+# cutover is done (see roles/bootstrap/tasks/main.yml).
+litellm_master_key: "{{ vault_litellm_master_key | default('') }}"
+litellm_salt_key: "{{ vault_litellm_salt_key | default('') }}"
+litellm_db_password: "{{ vault_litellm_db_password | default('') }}"
+litellm_ui_username: "{{ vault_litellm_ui_username | default('admin') }}"
+litellm_ui_password: "{{ vault_litellm_ui_password | default('') }}"
+litellm_provider_env:
+  ANTHROPIC_API_KEY: "{{ vault_litellm_anthropic_api_key | default('') }}"
+  DEEPSEEK_API_KEY: "{{ vault_litellm_deepseek_api_key | default('') }}"
+  GROQ_API_KEY: "{{ vault_litellm_groq_api_key | default('') }}"
+# Adopt the compose stack's data volume as is (decision C1).
+litellm_db_volume_name: litellm_pgdata
+# Same models as /opt/litellm/config.yaml (decision B2). Provider keys stay
+# os.environ/<NAME> references; the values come from litellm_provider_env.
+litellm_model_list:
+  - model_name: claude-opus
+    litellm_params: {model: anthropic/claude-opus-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+  - model_name: claude-sonnet
+    litellm_params: {model: anthropic/claude-sonnet-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+  - model_name: claude-haiku
+    litellm_params: {model: anthropic/claude-haiku-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+  - model_name: deepseek-v4-pro
+    litellm_params: {model: deepseek/deepseek-v4-pro, api_key: os.environ/DEEPSEEK_API_KEY}
+  - model_name: deepseek-flash
+    litellm_params: {model: deepseek/deepseek-flash, api_key: os.environ/DEEPSEEK_API_KEY}
+  - model_name: groq-gpt-oss-20b
+    litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY}
+  - model_name: groq-gpt-oss-120b
+    litellm_params: {model: groq/openai/gpt-oss-120b, api_key: os.environ/GROQ_API_KEY}
+  - model_name: groq-qwen3.8-27b
+    litellm_params: {model: groq/qwen/qwen3.8-27b, api_key: os.environ/GROQ_API_KEY}
+  - model_name: phi3
+    litellm_params: {model: "ollama_chat/phi3:latest", api_base: "http://host.docker.internal:11434"}
+  - model_name: gemma4
+    litellm_params: {model: "ollama_chat/gemma4:e2b", api_base: "http://host.docker.internal:11434"}
+  - model_name: llama3.2
+    litellm_params: {model: "ollama_chat/llama3.2:3b", api_base: "http://host.docker.internal:11434"}
+litellm_settings:
+  drop_params: true
+  num_retries: 2
+  request_timeout: 600
+# LAN exposure for the homelab Caddy only (design §7 step 7, role README → LAN
+# exposure): the role installs the LITELLM-INGRESS filter before publishing.
+litellm_bind_address: "0.0.0.0"
+litellm_allowed_sources: ["192.168.10.70"]
+# Admin UI: database proxy_admin only (role README → Admin UI login, step 7b done).
+litellm_disable_env_credential_login: true
