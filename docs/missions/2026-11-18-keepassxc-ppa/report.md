@@ -232,3 +232,11 @@ Review 2 (review-2.md): PASS_WITH_RESERVATIONS on Version ee4efdf7702a83e9d26533
 | ~/backupia/keepassXC/myKeepassData.kdbx | backupia-keepassXC/myKeepassData.kdbx | 21157 | 2025-12-12 14:21:53 | MATCH |
 
 - Unsaved changes: not checkable from here. At backup time only `/usr/bin/keepassxc-proxy` (browser integration) was running, no `keepassxc` GUI process was visible. The backup reflects the files on disk at 2026-12-03 ~17:00. The owner should save and close KeePassXC before `make play-keepassxc`; if anything was changed after the backup, copy `vault.kdbx` again first.
+
+### PR and CI
+
+- Branch pushed to `git@github-xgueret:TiPunchLabs/laptop-bootstrap.git` (identity `xgueret` checked with `ssh -T`), head 718a5ee. PR #74 https://github.com/TiPunchLabs/laptop-bootstrap/pull/74 opened against main (e5f08b7).
+- CI run 47201903404 (head 718a5ee): `terraform` pass; `lint` FAIL (ansible-lint 26.1.1, ansible-compat 25.12.0): `roles/keepassxc/meta/main.yml:1` `schema[meta]`: `$.galaxy_info.platforms[0].versions[0] 'noble' is not one of ['6.1', '7.1', '7.2', 'all']`, 1 failure. Not merged; BLOCKED signalled to pilotage.
+- Root cause (VERIFIED): the `meta.json` schema shipped in the ansible-lint 26.1.1 wheel (PyPI) has no `resolute` in its Ubuntu version enum (`noble`, `questing` present). The local `.venv` copy had been auto-refreshed on 2026-11-16 from ansible-lint `main`, which includes `resolute`, so local lint passed in S3/S3b. jsonschema validation of `roles/keepassxc/meta/main.yml` against the wheel schema: before the fix "not valid under any of the given schemas", after the fix valid. The oneOf error message names another platform's enum, which is misleading.
+- Fix (pilot GO 2026-12-03, meta-only): 9a89d2f7703dc9fedd5184e1fae8bfc2e804eacd `fix(keepassxc): drop resolute from role meta platforms`. `roles/keepassxc/meta/main.yml` now lists Ubuntu `noble` only, matching the other roles. No other code change; Galaxy metadata does not gate execution (the role uses `ansible_facts['distribution_release']`), so behaviour on resolute is unchanged. Local after the fix: `.venv/bin/yamllint .` exit 0, `.venv/bin/ansible-lint` exit 0 (evidence/s4-*.log, gitignored).
+- Review scope: review 2 covered code commit ee4efdf. The only code change after it is 9a89d2f (role metadata, lint fix), which was not reviewed by Codex.
