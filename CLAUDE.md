@@ -111,8 +111,9 @@ keyring under `/usr/share/keyrings/` is never deleted (README → APT keyrings).
   scripts `bin/litellm-cutover-backup.sh` and `bin/litellm-rollback.sh`. Ops:
   `roles/litellm/README.md`.
 - `docker_port_filter`: internal, imported by `open_webui`, `portainer` and `litellm`; one
-  DOCKER-USER chain + boot-time unit per caller. Templates must keep rendering the
-  laptop's existing `open-webui-firewall` files byte for byte.
+  DOCKER-USER chain + boot-time unit per caller. The units start in parallel at boot:
+  the shared `DOCKER-USER` creation must stay race-free (create, then accept an
+  existing chain), or a failed unit keeps `docker.service` down (`RequiredBy`).
 - `libvirt`, `vagrant` (depends on libvirt), `git`, `docker`, `cli_tools` (mise +
   marker-bounded `~/.bashrc` block), `cleanup_legacy` (destructive, see README).
 
