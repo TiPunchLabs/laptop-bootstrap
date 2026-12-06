@@ -8,8 +8,11 @@
 set -eu
 
 # Docker keeps an existing DOCKER-USER chain: creating it here puts the filter in
-# place before Docker publishes the port at boot.
-iptables -w -n -L DOCKER-USER >/dev/null 2>&1 || iptables -w -N DOCKER-USER
+# place before Docker publishes the port at boot. Every caller's unit runs in
+# parallel at boot: create first and accept a chain another unit just created,
+# never check then create (the loser failed with "Chain already exists" and,
+# through RequiredBy, kept docker.service down).
+iptables -w -N DOCKER-USER 2>/dev/null || iptables -w -n -L DOCKER-USER >/dev/null
 
 # A declared chain is flushed and refilled in the same transaction: no window
 # without the DROP rule. The DROP matches the port mapping itself (original
