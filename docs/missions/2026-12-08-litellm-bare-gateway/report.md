@@ -1,7 +1,8 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PARTIAL — tout ce qui est vérifiable hors du poste est VERIFIED (VM de smoke, dépôt) ; la colonne « poste » d'AC1-AC6 attend l'exécution de `make play-litellm` par le propriétaire.
-Version: 21f3107 (tête de la PR #77 pour le contenu ; le commit suivant ne fait que renseigner cette ligne)
+Version: __HEAD__ (tête de la PR #77 pour le contenu après le cycle de correction 1 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Cycle de revue : 1 sur 3 (review-1 CHANGES_REQUESTED, F1-F3 corrigés, voir §9).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
 ## 1. Responsabilités finales
@@ -42,19 +43,20 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 | AC | VM | Poste | Preuve expurgée (VM) |
 |---|---|---|---|
 | AC1 | VERIFIED | NOT_VERIFIED (exécution propriétaire) | depuis l'état ancien, une seule exécution sur volume vierge : `exit=0 failed=0`, `readiness_http=200`, `readiness_db_connected=true` (`smoke-6-final-run1.log`, `check-vm-final-run1.txt` ; volume réellement neuf : `smoke-9-final-emptyvol.log`) |
-| AC2 | VERIFIED | NOT_VERIFIED | `/model/info` : `model_info_noauth_http=401`, `model_info_auth_http=200` |
-| AC3 | VERIFIED | NOT_VERIFIED | `model_info_count=0`, `v1_models_count=0`, `key_list_count=0`, `provider_key_env_count=0` ; diff du rôle : plus aucune variable fournisseur |
+| AC2 | VERIFIED | NOT_VERIFIED | `/model/info` : `model_info_noauth_http=401`, `model_info_auth_http=200` ; script de contrôle durci au cycle 1 (F1, F2), revérifié sur la VM (`check-c1-sequence.txt`) |
+| AC3 | VERIFIED | NOT_VERIFIED | `model_info_count=0`, `v1_models_count=0`, `key_list_count=0`, `user_list_count=0`, `provider_key_env_count=0` (état final de la VM après le cycle 1, `check-c1-sequence.txt` : le compte utilisateur est revenu à 0 sur `litellm_pgdata_v2`, la sonde UI ayant porté sur un autre volume) ; diff du rôle : plus aucune variable fournisseur |
 | AC4 | VERIFIED | NOT_VERIFIED | `store_model_in_db=true` lu dans `/app/config.yaml` du conteneur ; source v1.109.1 : `proxy_server.py:7195` lit `general_settings.store_model_in_db`, `model_management_endpoints.py:2907,2966` conditionnent `/model/new` (`ac4-source-v1.109.1.txt`). Même mécanisme en v1.112.3 : `proxy_server.py:7299`, `model_management_endpoints.py:3120,3179` (`ac4-source-v1.112.3.txt`). Test d'écriture laissé à Terraform |
-| AC5 | VERIFIED | NOT_VERIFIED | 2e exécution `changed=0` ; `docker restart litellm` → prêt en 20 s, `db_volume=litellm_pgdata_v2`, contrôle authentifié 200, `RESULT=PASS` (`check-vm-after-restart.txt`) |
+| AC5 | VERIFIED | NOT_VERIFIED | 2e exécution `changed=0` ; `docker restart litellm` → prêt, `db_volume=litellm_pgdata_v2`, contrôle authentifié 200, `RESULT=PASS` (`check-vm-after-restart.txt` ; au cycle 1 sur la tête de PR avec le script durci : `smoke-21-c1-idem.log`, `check-c1-sequence.txt`) |
 | AC6 | VERIFIED | NOT_VERIFIED | `db_published_ports=0`, `firewall_unit=active`, `firewall_chain_rules=3` (même nombre qu'avant le changement). Restriction LAN/VPN du reverse proxy homelab : hors dépôt, non vérifiable ici |
-| AC7 | VERIFIED | — | yamllint 0, ansible-lint 0 (0 échec, 107 fichiers), syntax-check 0, `test/litellm/run-rehearsals.sh` 30 PASS, `bin/check_make_venv_tools.sh` OK, pre-commit sur les fichiers indexés : tous Passed (gitleaks inclus). README : provisionnement, état, reconstruction vs redéploiement, retour arrière, relais Terraform |
+| AC7 | VERIFIED | — | cycle 1, journaux dans `checks-cycle1/` : yamllint 0, ansible-lint 0, syntax-check 0, `test/litellm/run-rehearsals.sh` 30 PASS, `test/litellm/run-check-tests.sh` 26/26, `bin/check_make_venv_tools.sh` 0, pre-commit 0 (gitleaks, shellcheck, shfmt inclus) ; CI de la PR verte. README : provisionnement, état, reconstruction vs redéploiement, retour arrière (répété littéralement), relais Terraform |
 | AC-SAFE | VERIFIED (voir §7, incident) | — | snapshot du checkout principal (hors `.worktrees/`) identique avant/après : `eb5c4f2d…` ; aucun secret affiché ; hooks non contournés ; ancien volume intact sur la VM |
 
 ## 4. Ancien volume et retour arrière
 
 - Sur la VM : après détachement, `litellm_pgdata users=0`, empreinte de fichiers identique après la 2e exécution et après le redémarrage (`ac0738dd…`).
 - Sur le poste : `litellm_pgdata` sera détaché par la première exécution, jamais supprimé (aucune tâche de purge). Suppression : décision manuelle (BACKLOG).
-- Procédure (README → « Rollback to the previous volume ») : `git revert -m 1 <merge>` sur une branche, PR, merge, `make play-litellm`, `make litellm-check` (`db_volume=litellm_pgdata` ; `RESULT=FAIL` attendu pour l'ancienne configuration). Répétée sur la VM : clé virtuelle ancienne et 11 modèles revenus (`check-vm-rollback.txt`).
+- Procédure (README → « Rollback to the previous volume », corrigée au cycle 1) : dans un worktree séparé tiré de `origin/main`, `git revert --no-commit -m 1 <merge>`, puis `git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile`, `git commit`, PR, merge ; dans le checkout principal, `git pull --ff-only --autostash`, `make play-litellm`, `bin/litellm-check.sh --rollback`. Le worktree séparé évite l'échec de `git revert` constaté avec la modification locale de `roles/litellm/tasks/main.yml`.
+- Répétition littérale (`rollback-rehearsal-git.txt`, `check-c1-sequence.txt`) : étapes git exécutées dans un clone de travail reproduisant les deux modifications locales du propriétaire. L'arbre obtenu est `e5ddb31` plus le script et la cible conservés, et les modifications locales sont intactes. Cet arbre a été joué sur la VM depuis l'état avancé : `db_volume=litellm_pgdata`, 11 modèles, l'ancienne clé, `store_model_in_db=false`, `provider_key_env_count=3`, `RESULT=PASS` avec `--rollback`. Retour en avant ensuite : `RESULT=PASS`.
 
 ## 5. Pour la mission Terraform
 
@@ -62,7 +64,7 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 - Accès local : `http://127.0.0.1:4000` sur le poste (joignable en boucle locale malgré l'écoute LAN, vérifié sur la VM).
 - Authentification : `Authorization: Bearer <clé maître>` ; clé maître = `vault_litellm_master_key` (copie primaire dans `pass`). La clé n'est jamais affichée par le rôle ni par `make litellm-check`.
 - Stockage des modèles en base : `general_settings.store_model_in_db: true`, actif (AC4) ; identifiants chiffrés par `LITELLM_SALT_KEY`, jamais tournée.
-- Point de départ : 0 modèle, 0 clé virtuelle, 0 utilisateur (`/user/list`, mesuré sur la VM en v1.112.3) ; préalable = `make play-litellm` réussi puis `make litellm-check` → `RESULT=PASS`.
+- Point de départ : 0 modèle, 0 clé virtuelle, 0 utilisateur (`/user/list`, mesuré sur la VM en v1.112.3) ; préalable = `make play-litellm` réussi puis `sudo bin/litellm-check.sh` → `RESULT=PASS`.
 
 ## 6. Version LiteLLM
 
@@ -108,7 +110,9 @@ Références restantes à `litellm_pgdata` hors rôle : `bin/litellm-cutover-bac
 
 Limites :
 - rien n'a été exécuté sur le poste (règle du projet) ; la VM ne reproduit pas l'historique du poste (données réelles, reverse proxy) ;
-- un volume anonyme orphelin existe sur la VM (sonde de module de l'exécuteur), sans effet ; VM laissée allumée (`smoke-down` non autorisé).
+- un volume anonyme orphelin existe sur la VM (sonde de module de l'exécuteur), sans effet ; VM laissée allumée (`smoke-down` non autorisé) ;
+- cycle 1 : la résolution DNS de la VM via la passerelle libvirt a cessé de fonctionner (l'hôte résout normalement). Contournement limité à la VM et non persistant : `resolvectl dns <interface> 1.1.1.1`. Aucun changement sur le poste ;
+- le cas `RESULT=INCOMPLETE` (sans root) est prouvé par les tests à doublures, pas sur la VM, où le contrôle tourne en root.
 
 ## 8. Séquence pour le propriétaire
 
@@ -124,11 +128,12 @@ git status --short                  # attendu : M group_vars/all/vault/main.yml,
 # 3. reconstruction (une fois) : nouveau volume, ancien détaché
 make play-litellm                   # attendu : failed=0, changed>0
 # 4. contrôle filtré (exécutable par l'exécuteur ensuite)
-make litellm-check                  # attendu : RESULT=PASS, db_volume=litellm_pgdata_v2, compteurs 0
+make litellm-check                  # sans root : RESULT=INCOMPLETE (exit 2), chaîne du filtre non lue ; db_volume=litellm_pgdata_v2, compteurs 0
+sudo bin/litellm-check.sh           # attendu : RESULT=PASS (observation complète)
 # 5. idempotence
 make play-litellm                   # attendu : changed=0
 # 6. redémarrage + contrôle
-docker restart litellm && make litellm-check
+docker restart litellm && sudo bin/litellm-check.sh   # attendu : RESULT=PASS
 # 7. état réseau, sortie filtrée
 docker ps --filter name=litellm --format '{{.Names}} {{.Ports}}' | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<IP>/g'
 sudo iptables -S LITELLM-INGRESS | wc -l; systemctl is-active litellm-firewall.service
@@ -136,3 +141,15 @@ docker volume ls --format '{{.Name}}' | grep litellm   # litellm_pgdata et litel
 ```
 
 Après ces étapes, l'exécuteur complète la colonne « poste » et passe le verdict à PASS si tout est conforme.
+
+## 9. Corrections cycle 1
+
+Revue Codex `review-1.md` : CHANGES_REQUESTED sur `487f9af`. Commits `b6a9df6` puis `f68c8ed`, poussés sans force ; le bump v1.112.3 reste le commit séparé `3c12c20`.
+
+| Constat | Correction | Preuve |
+|---|---|---|
+| F1 traçage hérité (`bash -x`, `SHELLOPTS`) pouvant afficher la clé | `bin/litellm-check.sh` désactive d'abord le traçage (`set +xv`, `unset BASH_XTRACEFD`), avant toute manipulation de secret | `test/litellm/run-check-tests.sh` avec une clé synthétique construite à l'exécution, jamais la vraie. Trois cas sans fuite sur stdout et stderr : `bash -x`, `SHELLOPTS` exporté avec xtrace, `BASH_XTRACEFD` vers un fichier. Un cas témoin prouve qu'une lecture tracée non protégée afficherait la clé |
+| F2 échecs d'inspection comptés comme succès | Chaque commande conserve son code de sortie (`cmd` → `error`) ; le montage DB est exigé (`missing`/`error` = échec) ; les comptes doivent être des entiers ; liste des ports via `docker inspect` avec contrôle du code. Filtre attendu seulement si le port quitte la boucle locale. Chaîne illisible sans root : `RESULT=INCOMPLETE` (exit 2), jamais PASS | 19 cas d'échec à doublures, un par chemin : conteneur arrêté, JSON invalide, champ absent, accès sans auth ouvert, exec en échec, montage absent, inspect en échec, port publié, liste des ports en échec, liaisons illisibles, unité inactive, image non épinglée. S'y ajoutent les cas PASS, INCOMPLETE et `--rollback`, soit 26/26 (`checks-cycle1/check-tests.log`). Sur la VM, ce contrôle a trouvé un défaut réel (`store_model_in_db=error` sur l'ancienne configuration : pas de binaire `test` dans l'image), corrigé dans `f68c8ed` |
+| F3 retour arrière dont la commande de validation disparaît | Procédure en worktree séparé : revert du merge, conservation de `bin/litellm-check.sh` et du `Makefile`, validation par `bin/litellm-check.sh --rollback` (attentes de l'ancienne configuration) | Répétition littérale (git + VM), §4 |
+
+Autres réserves traitées : compte utilisateur final mesuré (0) ; journaux des vérifications du dépôt et de la répétition désormais dans le dossier de preuves ; toutes les commandes du dépôt passent par le wrapper au fichier de mot de passe factice (aucune occurrence de gpg, `pass` ou du script du coffre dans les journaux du cycle 1).

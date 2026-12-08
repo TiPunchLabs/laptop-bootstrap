@@ -111,7 +111,8 @@ outputs only). Review cap 3.
 - Main-checkout snapshot baseline: main-tree-snap-baseline.txt in the evidence dir (excludes `.worktrees/`, the pilot's worktree area)
 - Smoke VM: domain smoke-litellm-bare-gateway_default, driven from the host venv over SSH (docs/guide-smoke-test-vagrant.md: the VM's community.docker 3.7.0 lacks state: healthy / pull: missing)
 - Reviewer: routed by the pilot
-- Next step: Codex review of PR #77, then owner merge + laptop runs (report.md §8)
+- Review cycle: 1 of 3 done (CHANGES_REQUESTED, fixed); next: review 2
+- Next step: Codex review 2 of PR #77, then owner merge + laptop runs (report.md §8)
 
 ## Log
 
@@ -121,3 +122,4 @@ outputs only). Review cap 3.
 - 2026-12-08 incident: bin/check_make_venv_tools.sh run once without the dummy vault file; ansible-lint called the vault script, gpg failed (Cannot allocate memory), nothing decrypted or shown. All later runs through a wrapper that sets the dummy file.
 - 2026-12-08 addendum 1: latest stable v1.112.3 found; bump as a separate commit.
 - 2026-12-08 report: commits 0482493 (blank gateway) and 3c12c20 (v1.112.3), PR #77 opened, report.md written (PARTIAL, laptop pending).
+- 2026-12-08 fix-1: F1 trace guard, F2 fail-closed check + 26 tests, F3 rollback in a separate worktree keeping litellm-check (+ --rollback); literal rollback rehearsed (git + VM). VM DNS workaround (resolvectl, VM only).

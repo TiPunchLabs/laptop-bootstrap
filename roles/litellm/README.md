@@ -470,7 +470,7 @@ What the next mission (models, aliases, virtual keys, app rights) can rely on:
 | Local endpoint | `http://127.0.0.1:4000` on the laptop (host port `litellm_host_port`; reachable on loopback even with the LAN bind) |
 | Auth | `Authorization: Bearer <master key>`; master key = vault `vault_litellm_master_key` (primary copy in `pass`). Never printed by the role |
 | Model storage | `general_settings.store_model_in_db: true`: `/model/new`, `/model/update`, `/model/delete` persist in Postgres (`litellm_pgdata_v2`), credentials encrypted with the salt key |
-| Readiness gate | `make play-litellm` succeeded, then `make litellm-check` → `RESULT=PASS` |
+| Readiness gate | `make play-litellm` succeeded, then `sudo bin/litellm-check.sh` → `RESULT=PASS` (`make litellm-check` without root: `INCOMPLETE`) |
 | Starting state | 0 models, 0 virtual keys, 0 users (`/user/list`), no provider key in the environment |
 | Not managed by Ansible | everything created through the API; a `make play-litellm` never touches it |
 
