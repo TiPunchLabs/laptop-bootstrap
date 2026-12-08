@@ -1,7 +1,7 @@
 # Report — restore the owner's LiteLLM admin account (laptop-bootstrap/2026-12-08-litellm-admin-user)
 
 Verdict: PASS. AC1, AC2, AC3, AC4 and AC-SAFE are VERIFIED. AC2 rests on the owner's confirmation, 2026-12-08T18:16:50Z, relayed by the pilot.
-Version: d381136 (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`; only the next commit, correction cycle 1, which sets this line, follows it)
+Version: daa1566 (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`; only the next commit, which sets this line, follows it)
 Deviation (approved): a temporary key was created and deleted in the same script run, seconds apart, owned by the owner's user (pilot ruling 2026-12-08T18:02:36Z, option A). Details in Deviations.
 
 ## Executive summary
