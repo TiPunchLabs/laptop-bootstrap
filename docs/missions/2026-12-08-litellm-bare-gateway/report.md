@@ -1,7 +1,8 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PARTIAL — tout ce qui est vérifiable hors du poste est VERIFIED (VM de smoke, dépôt) ; la colonne « poste » d'AC1-AC6 attend l'exécution de `make play-litellm` par le propriétaire.
-Version: 3c12c20 (dernier commit de code de la PR #77 ; le commit de documentation de mission le suit)
+Version: __HEAD__ (tête de la PR #77)
+Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
 ## 1. Responsabilités finales
 
@@ -32,7 +33,7 @@ Impact :
 - tous les clients échouent après la reconstruction jusqu'à ce que Terraform recrée modèles et clés ;
 - les anciennes clés virtuelles ne fonctionnent plus (elles restent dans `litellm_pgdata`) ; la clé maître est inchangée ;
 - plus d'injection de clé fournisseur : chaque modèle créé par l'API porte son identifiant (chiffré en base par la clé de sel) ;
-- UI d'administration : aucune connexion possible tant qu'aucun utilisateur `proxy_admin` n'existe dans la nouvelle base (connexion par identifiants d'environnement désactivée). L'API avec la clé maître n'est pas affectée.
+- UI d'administration : aucune connexion possible tant qu'aucun utilisateur `proxy_admin` n'existe dans la nouvelle base, car la connexion par identifiants d'environnement est désactivée. L'API avec la clé maître n'est pas affectée. Voie de secours vérifiée en v1.112.3 : `litellm_disable_env_credential_login: false`, puis `make play-litellm` ; la connexion par environnement fonctionne (303), puis on revient à `true` (README → Admin UI login).
 
 ## 3. Critères d'acceptation
 
@@ -47,7 +48,7 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 | AC5 | VERIFIED | NOT_VERIFIED | 2e exécution `changed=0` ; `docker restart litellm` → prêt en 20 s, `db_volume=litellm_pgdata_v2`, contrôle authentifié 200, `RESULT=PASS` (`check-vm-after-restart.txt`) |
 | AC6 | VERIFIED | NOT_VERIFIED | `db_published_ports=0`, `firewall_unit=active`, `firewall_chain_rules=3` (même nombre qu'avant le changement). Restriction LAN/VPN du reverse proxy homelab : hors dépôt, non vérifiable ici |
 | AC7 | VERIFIED | — | yamllint 0, ansible-lint 0 (0 échec, 107 fichiers), syntax-check 0, `test/litellm/run-rehearsals.sh` 30 PASS, `bin/check_make_venv_tools.sh` OK, pre-commit sur les fichiers indexés : tous Passed (gitleaks inclus). README : provisionnement, état, reconstruction vs redéploiement, retour arrière, relais Terraform |
-| AC-SAFE | VERIFIED (voir §6 incident) | — | snapshot du checkout principal (hors `.worktrees/`) identique avant/après : `eb5c4f2d…` ; aucun secret affiché ; hooks non contournés ; ancien volume intact sur la VM |
+| AC-SAFE | VERIFIED (voir §7, incident) | — | snapshot du checkout principal (hors `.worktrees/`) identique avant/après : `eb5c4f2d…` ; aucun secret affiché ; hooks non contournés ; ancien volume intact sur la VM |
 
 ## 4. Ancien volume et retour arrière
 
@@ -61,7 +62,7 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 - Accès local : `http://127.0.0.1:4000` sur le poste (joignable en boucle locale malgré l'écoute LAN, vérifié sur la VM).
 - Authentification : `Authorization: Bearer <clé maître>` ; clé maître = `vault_litellm_master_key` (copie primaire dans `pass`). La clé n'est jamais affichée par le rôle ni par `make litellm-check`.
 - Stockage des modèles en base : `general_settings.store_model_in_db: true`, actif (AC4) ; identifiants chiffrés par `LITELLM_SALT_KEY`, jamais tournée.
-- Point de départ : 0 modèle, 0 clé virtuelle, aucun utilisateur admin UI ; préalable = `make play-litellm` réussi puis `make litellm-check` → `RESULT=PASS`.
+- Point de départ : 0 modèle, 0 clé virtuelle, 0 utilisateur (`/user/list`, mesuré sur la VM en v1.112.3) ; préalable = `make play-litellm` réussi puis `make litellm-check` → `RESULT=PASS`.
 
 ## 6. Version LiteLLM
 
@@ -73,7 +74,7 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
   - aucun renommage de variable d'environnement, aucun nouveau réglage obligatoire ;
   - `/health/readiness` est inchangé (toujours `db`,`status`, sans version) ;
   - v1.112.0 corrige les identifiants de modèles stockés en base renvoyés chiffrés après une rotation de la clé maître avec `LITELLM_SALT_KEY`, ce qui sert directement `store_model_in_db` ;
-  - v1.112.0 supprime l'ancienne page de connexion UI par identifiant et mot de passe ; c'est sans effet ici, la connexion par environnement étant désactivée ;
+  - v1.112.0 supprime l'ancienne page de connexion UI par identifiant et mot de passe. Mesuré sur la VM en v1.112.3 : avec la connexion par environnement désactivée, `POST /login` renvoie 401 ; une fois réactivée (voie de secours documentée), il renvoie 303, connexion réussie ; cette première connexion crée un utilisateur `proxy_admin` en base (`ui-probe-env-on.txt`, `ui-probe-env-off.txt`) ;
   - v1.112.0 durcit certains contrôles d'accès (403/401) ;
   - les régressions de v1.112.0 (PgBouncer, `sslmode=verify-ca`) sont corrigées en v1.112.2 et v1.112.3 ; elles ne concernent pas cette installation.
 - Preuve VM avec `v1.112.3` : depuis l'état ancien, une exécution sur volume vierge donne `failed=0` ; la 2e exécution donne `changed=0` ; après `docker restart litellm`, le contrôle filtré donne `RESULT=PASS` (0 modèle, 0 clé, `store_model_in_db=true`, `image_pinned=true`) (`check-vm-bump.txt`).
@@ -102,6 +103,8 @@ Délégations :
 - recherche de version LiteLLM (releases GitHub, digests ghcr.io, notes de version) : sous-agent Sonnet ; digests recontrôlés par l'exécuteur sur la VM ;
 - vérifications du dépôt (yamllint, ansible-lint, syntax-check, rehearsals, venv-tools, pre-commit) : sous-agent Haiku, via le wrapper ; journaux recontrôlés par l'exécuteur.
 - Exécuteur : Claude Opus 5.5 (`claude-opus-5-5`).
+
+Références restantes à `litellm_pgdata` hors rôle : `bin/litellm-cutover-backup.sh`, `bin/litellm-rollback.sh` et leurs doubles de test (époque Compose, conservés volontairement).
 
 Limites :
 - rien n'a été exécuté sur le poste (règle du projet) ; la VM ne reproduit pas l'historique du poste (données réelles, reverse proxy) ;

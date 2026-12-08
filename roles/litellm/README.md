@@ -368,7 +368,11 @@ On the blank database of the 2026-12 rebuild no `proxy_admin` user exists. With
 working sign-in until one is created through the API with the master key (Terraform
 mission, or `/user/new` with `user_role: proxy_admin`). The API is never affected.
 Temporary alternative: set the variable to `false` for env login (step 2 below in
-reverse), then back.
+reverse), then back. Measured on v1.112.3 (smoke VM, mission 2026-12-08): the fresh
+database has 0 users; env sign-in (`POST /login`) answers 401 while disabled and 303
+(signed in) once enabled; that first env sign-in creates a `proxy_admin` user row;
+setting the variable back removes `UI_*` from the container and sign-in answers 401
+again.
 
 By default the UI accepts the shared environment credentials
 (`UI_USERNAME`/`UI_PASSWORD` from the vault). LiteLLM flags this as Critical in
@@ -445,7 +449,7 @@ What the next mission (models, aliases, virtual keys, app rights) can rely on:
 | Auth | `Authorization: Bearer <master key>`; master key = vault `vault_litellm_master_key` (primary copy in `pass`). Never printed by the role |
 | Model storage | `general_settings.store_model_in_db: true`: `/model/new`, `/model/update`, `/model/delete` persist in Postgres (`litellm_pgdata_v2`), credentials encrypted with the salt key |
 | Readiness gate | `make play-litellm` succeeded, then `make litellm-check` → `RESULT=PASS` |
-| Starting state | 0 models, 0 virtual keys, no provider key in the environment |
+| Starting state | 0 models, 0 virtual keys, 0 users (`/user/list`), no provider key in the environment |
 | Not managed by Ansible | everything created through the API; a `make play-litellm` never touches it |
 
 Two sources of truth must not coexist: do not put models back in `config.yaml`.
