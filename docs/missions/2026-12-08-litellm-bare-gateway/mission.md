@@ -112,7 +112,7 @@ outputs only). Review cap 3.
 - Smoke VM: domain smoke-litellm-bare-gateway_default, driven from the host venv over SSH (docs/guide-smoke-test-vagrant.md: the VM's community.docker 3.7.0 lacks state: healthy / pull: missing)
 - Reviewer: routed by the pilot
 - Review cycle: 3 of 3 done (review-3 PASS_WITH_RESERVATIONS on 2063dc6)
-- Next step: owner pastes the PLAY RECAP line of the 2nd run (AC5 changed=0), then D-LITELLM-VERSION is moot (v1.112.3 merged and running)
+- Next step: owner merges PR #78 (report, verdict PASS); D-LITELLM-VERSION settled by the merge (v1.112.3 running)
 
 ## Log
 
@@ -125,3 +125,4 @@ outputs only). Review cap 3.
 - 2026-12-08 fix-1: F1 trace guard, F2 fail-closed check + 26 tests, F3 rollback in a separate worktree keeping litellm-check (+ --rollback); literal rollback rehearsed (git + VM). VM DNS workaround (resolvectl, VM only).
 - 2026-12-08 fix-2: F2 curl exit status + list-typed fields (49 tests), F3 README = rehearsed separate-worktree rollback; literal rehearsal with hooks (git) and on the VM.
 - 2026-12-08 laptop: PR #77 merged (f76087e), owner ran make play-litellm twice; executor: read-only verification, litellm-check PASS, restart + PASS, network status; 2nd-run recap not captured (AC5 changed=0 pending owner recap line).
+- 2026-12-08 AC5: owner screenshot of the 2nd run (changed=0 failed=0, 17:15:01Z) transcribed in report §11; verdict PASS.

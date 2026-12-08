@@ -1,7 +1,7 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
-Verdict: PARTIAL — AC1-AC4, AC6 et AC7 sont VERIFIED sur le poste comme sur la VM. Un seul point reste ouvert : le `changed=0` de la 2e exécution du propriétaire (AC5) n'a pas été capturé. Le redémarrage d'AC5 est, lui, VERIFIED sur le poste. Voir §11.
-Version: 8744f9d (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Verdict: PASS — AC1-AC7 et AC-SAFE sont VERIFIED, sur la VM comme sur le poste (§3, §11). L'idempotence sur le poste repose sur la capture d'écran du propriétaire, transcrite au §11. Reste hors dépôt : la restriction LAN/VPN du reverse proxy homelab.
+Version: __HEAD__ (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
 Cycles de revue : 3 sur 3 (review-1 et review-2 CHANGES_REQUESTED, review-3 PASS_WITH_RESERVATIONS sur `2063dc6` : F1, F2, F3 fermés ; voir §9 et §10).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
@@ -46,7 +46,7 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 | AC2 | VERIFIED | VERIFIED (§11) | `/model/info` : `model_info_noauth_http=401`, `model_info_auth_http=200` ; script de contrôle durci au cycle 1 (F1, F2), revérifié sur la VM (`check-c1-sequence.txt`) |
 | AC3 | VERIFIED | VERIFIED (§11) | `model_info_count=0`, `v1_models_count=0`, `key_list_count=0`, `user_list_count=0`, `provider_key_env_count=0` (état final de la VM après le cycle 1, `check-c1-sequence.txt` : le compte utilisateur est revenu à 0 sur `litellm_pgdata_v2`, la sonde UI ayant porté sur un autre volume) ; diff du rôle : plus aucune variable fournisseur |
 | AC4 | VERIFIED | VERIFIED (§11) | `store_model_in_db=true` lu dans `/app/config.yaml` du conteneur ; source v1.109.1 : `proxy_server.py:7195` lit `general_settings.store_model_in_db`, `model_management_endpoints.py:2907,2966` conditionnent `/model/new` (`ac4-source-v1.109.1.txt`). Même mécanisme en v1.112.3 : `proxy_server.py:7299`, `model_management_endpoints.py:3120,3179` (`ac4-source-v1.112.3.txt`). Test d'écriture laissé à Terraform |
-| AC5 | VERIFIED | PARTIAL : redémarrage VERIFIED ; `changed=0` de la 2e exécution non capturé (§11) | 2e exécution `changed=0` ; `docker restart litellm` → prêt, `db_volume=litellm_pgdata_v2`, contrôle authentifié 200, `RESULT=PASS` (`check-vm-after-restart.txt` ; au cycle 1 sur la tête de PR avec le script durci : `smoke-21-c1-idem.log`, `check-c1-sequence.txt`) |
+| AC5 | VERIFIED | VERIFIED : 2e exécution du propriétaire `changed=0 failed=0` (capture d'écran du propriétaire, transcrite) ; redémarrage + contrôle PASS (§11) | 2e exécution `changed=0` ; `docker restart litellm` → prêt, `db_volume=litellm_pgdata_v2`, contrôle authentifié 200, `RESULT=PASS` (`check-vm-after-restart.txt` ; au cycle 1 sur la tête de PR avec le script durci : `smoke-21-c1-idem.log`, `check-c1-sequence.txt`) |
 | AC6 | VERIFIED | VERIFIED (§11) | `db_published_ports=0`, `firewall_unit=active`, `firewall_chain_rules=3` (même nombre qu'avant le changement). Restriction LAN/VPN du reverse proxy homelab : hors dépôt, non vérifiable ici |
 | AC7 | VERIFIED | — | cycle 1, journaux dans `checks-cycle1/` : yamllint 0, ansible-lint 0, syntax-check 0, `test/litellm/run-rehearsals.sh` 30 PASS, `test/litellm/run-check-tests.sh` 26/26, `bin/check_make_venv_tools.sh` 0, pre-commit 0 (gitleaks, shellcheck, shfmt inclus) ; CI de la PR verte. README : provisionnement, état, reconstruction vs redéploiement, retour arrière (répété littéralement), relais Terraform |
 | AC-SAFE | VERIFIED (voir §7, incident) | — | snapshot du checkout principal (hors `.worktrees/`) identique avant/après : `eb5c4f2d…` ; aucun secret affiché ; hooks non contournés ; ancien volume intact sur la VM |
@@ -186,12 +186,12 @@ Contrôles (`sudo -n bin/litellm-check.sh` depuis le checkout principal ; `sudo`
 | `docker restart litellm`, puis contrôle | prêt en 30 s environ ; `RESULT=PASS` avec les mêmes valeurs | `check-2-after-restart.txt` |
 | état réseau filtré (sous-agent Haiku, lecture seule) | 4000 en écoute sur une seule adresse (exposition LAN voulue pour le reverse proxy homelab) ; `litellm-db` ne publie aucun port et rien n'écoute sur 5432 ; `litellm-firewall` actif et activé ; chaîne `LITELLM-INGRESS` de 3 lignes (cibles DROP et RETURN), référencée une fois depuis `DOCKER-USER` ; réseau `litellm` = `litellm` + `litellm-db` ; liveliness 200 | `network-status.txt` |
 
-Idempotence (AC5) : le récapitulatif de la 2e exécution n'a pas été capturé. `ansible.cfg` n'a pas de `log_path`, et seule la sortie du terminal du propriétaire le contenait. Le journal système n'a pas été lu : il peut contenir les arguments des modules. Indice indirect, non probant : les dates de création des conteneurs (16:21Z) sont celles de la 1re exécution, la 2e ne les a donc pas recréés. Pour fermer le point, sans rejouer le play, le propriétaire colle la seule ligne `PLAY RECAP` de sa 2e exécution s'il l'a encore. Sinon, il relance (propriétaire uniquement) :
+Idempotence (AC5) : preuve fournie par le propriétaire, non capturée par l'exécuteur. `ansible.cfg` n'a pas de `log_path`. Le propriétaire a transmis via le pilote une capture d'écran de sa 2e exécution de `make play-litellm`, sur `main`. Elle est copiée hors git : `laptop/owner-run2-recap.png`, sha256 commençant par `99f87a73`. L'exécuteur l'a lue et la transcrit :
+- `PLAY RECAP` → `local : ok=46 changed=0 unreachable=0 failed=0 skipped=12 rescued=0 ignored=0` ;
+- dernière tâche le mardi 08 décembre 2026 à 13:15:01 -0400 (17:15:01Z), entre la 1re exécution (conteneurs recréés à 16:21Z) et le premier contrôle de l'exécuteur (17:16:39Z) ;
+- `Playbook run took 0 days, 0 hours, 0 minutes, 19 seconds`.
 
-```bash
-cd ~/Workspace/02-infrastructure/local/laptop-bootstrap
-make play-litellm 2>&1 | grep -A1 '^PLAY RECAP'   # attendu : changed=0 failed=0
-```
+Les dates de création des conteneurs (16:21Z) concordent : la 2e exécution ne les a pas recréés. `ok=46` sur le poste contre `ok=47` sur la VM : hôtes différents, sans effet sur le critère.
 
 Hors dépôt et non vérifiable ici : la restriction LAN/VPN appliquée par le reverse proxy homelab.
 
