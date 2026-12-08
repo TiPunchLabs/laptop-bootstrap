@@ -1,8 +1,8 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PARTIAL — tout ce qui est vérifiable hors du poste est VERIFIED (VM de smoke, dépôt) ; la colonne « poste » d'AC1-AC6 attend l'exécution de `make play-litellm` par le propriétaire.
-Version: f01a4f4 (tête de la PR #77 pour le contenu après le cycle de correction 1 ; seul le commit suivant, qui renseigne cette ligne, la suit)
-Cycle de revue : 1 sur 3 (review-1 CHANGES_REQUESTED, F1-F3 corrigés, voir §9).
+Version: __HEAD__ (tête de la PR #77 pour le contenu après le cycle de correction 2 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Cycles de revue : 2 sur 3 (review-1 et review-2 CHANGES_REQUESTED ; F1 fermé au cycle 1, F2 et F3 fermés au cycle 2, voir §9 et §10).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
 ## 1. Responsabilités finales
@@ -55,9 +55,12 @@ Preuves dans `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gate
 
 - Sur la VM : après détachement, `litellm_pgdata users=0`, empreinte de fichiers identique après la 2e exécution et après le redémarrage (`ac0738dd…`).
 - Sur le poste : `litellm_pgdata` sera détaché par la première exécution, jamais supprimé (aucune tâche de purge). Suppression : décision manuelle (BACKLOG).
-- Procédure (README → « Rollback to the previous volume », corrigée au cycle 1) : dans un worktree séparé tiré de `origin/main`, `git revert --no-commit -m 1 <merge>`, puis `git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile`, `git commit`, PR, merge ; dans le checkout principal, `git pull --ff-only --autostash`, `make play-litellm`, `bin/litellm-check.sh --rollback`. Le worktree séparé évite l'échec de `git revert` constaté avec la modification locale de `roles/litellm/tasks/main.yml`.
-- Répétition littérale (`rollback-rehearsal-git.txt`, `check-c1-sequence.txt`) : étapes git exécutées dans un clone de travail reproduisant les deux modifications locales du propriétaire. L'arbre obtenu est `e5ddb31` plus le script et la cible conservés, et les modifications locales sont intactes. Cet arbre a été joué sur la VM depuis l'état avancé : `db_volume=litellm_pgdata`, 11 modèles, l'ancienne clé, `store_model_in_db=false`, `provider_key_env_count=3`, `RESULT=PASS` avec `--rollback`. Retour en avant ensuite : `RESULT=PASS`.
-
+- Procédure publiée (README → « Rollback to the previous volume », version du cycle 2), en deux étapes.
+  - Étape 1, revert dans un worktree séparé tiré de `origin/main`, sans jamais toucher au checkout principal : `git fetch origin`, `git worktree add -b revert/litellm-bare-gateway ../laptop-bootstrap-rollback origin/main`, `uv sync --frozen --python 3.12`, `git revert --no-commit -m 1 <merge>`, `git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile`, `git commit`, `git push -u origin revert/litellm-bare-gateway`, puis PR et merge.
+  - Étape 2, mise à jour du checkout principal : `git switch main`, `git pull --ff-only --autostash`, `make play-litellm`, `sudo bin/litellm-check.sh --rollback`, `git worktree remove ../laptop-bootstrap-rollback`.
+- Répétition littérale des commandes publiées (cycle 2, `rollback-rehearsal-c2-git.txt`, `rollback-rehearsal-c2-vm.txt`).
+  - Côté git : clone de travail portant les deux modifications locales du propriétaire et les hooks pre-commit du dépôt installés. Seuls le répertoire personnel des deux `cd` et l'identifiant du merge diffèrent ; les merges de PR sont simulés. Toutes les commandes donnent rc=0, et les hooks (gitleaks, ansible-lint, yamllint…) passent sur le commit de revert. Après le pull, les deux modifications locales sont intactes et l'arbre vaut `e5ddb31` plus `bin/litellm-check.sh` et `Makefile`.
+  - Côté VM, sur l'arbre de ce checkout mis à jour (pilote venv hôte à la place de `make play-litellm`, contrôle lancé en root) : `failed=0`, puis `--rollback` donne `RESULT=PASS` avec `db_volume=litellm_pgdata`, 11 modèles, l'ancienne clé, `store_model_in_db=false` et `provider_key_env_count=3`. Le worktree est ensuite retiré. Au retour en avant : `changed=0` à la 2e exécution, et `RESULT=PASS` après redémarrage.
 ## 5. Pour la mission Terraform
 
 - Version vérifiée : `v1.112.3`, digest d'index `sha256:316c6ca0…c25799` (contrôlé par le rôle à chaque exécution) ; `v1.109.1` (`sha256:11175975…bcb2e9`) si D-LITELLM-VERSION = rester. Les deux prouvées sur la VM avec le même contrôle.
@@ -153,3 +156,14 @@ Revue Codex `review-1.md` : CHANGES_REQUESTED sur `487f9af`. Commits `b6a9df6` p
 | F3 retour arrière dont la commande de validation disparaît | Procédure en worktree séparé : revert du merge, conservation de `bin/litellm-check.sh` et du `Makefile`, validation par `bin/litellm-check.sh --rollback` (attentes de l'ancienne configuration) | Répétition littérale (git + VM), §4 |
 
 Autres réserves traitées : compte utilisateur final mesuré (0) ; journaux des vérifications du dépôt et de la répétition désormais dans le dossier de preuves ; toutes les commandes du dépôt passent par le wrapper au fichier de mot de passe factice (aucune occurrence de gpg, `pass` ou du script du coffre dans les journaux du cycle 1).
+
+## 10. Corrections cycle 2
+
+Revue Codex `review-2.md` : CHANGES_REQUESTED sur `42b7489` (F1 fermé ; F2 et F3 partiellement ouverts). Commit `28f4efb`, poussé sans force ; le bump v1.112.3 reste le commit séparé `3c12c20`.
+
+| Constat | Correction | Preuve |
+|---|---|---|
+| F2 statut de sortie de curl ignoré ; champs de catalogue non listes comptés comme 0 | `get` conserve le code de sortie de curl : un échec de transfert donne `CODE=000` et un corps vide, quoi qu'ait été capturé. Le corps doit être un objet JSON, et `data`, `keys`, `users` doivent être des listes ; une chaîne, un objet, `null` ou un nombre donne `parse_error`, donc `RESULT=FAIL` | 23 nouveaux cas, 49/49 (`checks-cycle2/check-tests.log`) : échec de transfert (exit 28 avec corps et statut valides) sur chaque route (readiness, model/info, v1/models, key/list, user/list) ; types `str`/`obj`/`null`/`num` sur chaque route de liste ; readiness en liste et `db` null. La même suite lancée contre le script précédent (`42b7489`) échoue sur 13 cas, ce qui prouve qu'elle détecte les défauts signalés (`check-tests-vs-previous-script.txt`) |
+| F3 README encore « en place » dans le checkout principal, différent de la répétition | README : exactement la procédure en worktree séparé (étape 1), puis la mise à jour du checkout principal avec le même schéma `--autostash` que le §8 (étape 2) ; report §4 aligné mot pour mot | Répétition littérale des commandes publiées, git avec hooks puis VM (§4) |
+
+Vérifications du dépôt du cycle 2 (`checks-cycle2/`, via le wrapper au mot de passe factice) : yamllint, ansible-lint, syntax-check, rehearsals 30/30, check-tests 49/49, venv-tools, pre-commit : exit 0 ; aucune occurrence de gpg, `pass` ou du script du coffre.

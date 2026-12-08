@@ -471,8 +471,11 @@ Postgres major is 16. `litellm_pgdata_v2` is then detached in turn and kept.
 
 These commands were rehearsed as written (mission 2026-12-08, correction cycle 2):
 in a scratch clone holding the owner's two local changes, with the repository's
-pre-commit hooks installed; the tree of the updated main checkout was then played
-on the smoke VM and `--rollback` gave `RESULT=PASS` (old key and 11 models back).
+pre-commit hooks installed (only the home directory in the two `cd` lines and the
+merge commit id differ; the PR merge was simulated). The tree of the updated main
+checkout was then played on the smoke VM with the host-venv driver (the VM
+equivalent of `make play-litellm`) and `bin/litellm-check.sh --rollback`, run as
+root, gave `RESULT=PASS` (old key and 11 models back).
 Removing either volume is a manual owner decision (`docker volume rm`), never done
 by the role.
 
