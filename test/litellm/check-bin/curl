@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Test double: answers like LiteLLM; auth = header file holding the synthetic key.
+has() { [[ ,${CASE:-}, == *,$1,* ]]; }
+hdr= url=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-H)
+		[[ $2 == @* ]] && hdr=$(cat "${2#@}")
+		shift
+		;;
+	-m | -w) shift ;;
+	http*) url=$1 ;;
+	esac
+	shift
+done
+path=/${url#*://*/}
+auth=false
+[ "$hdr" = "Authorization: Bearer $SYNTH_KEY" ] && auth=true
+reply() { printf '%s\n%s' "$1" "$2"; }
+case $path in
+/health/readiness) has ready_bad_json && reply 'not json' 200 || reply '{"status":"healthy","db":"connected"}' 200 ;;
+*)
+	if [ "$auth" != true ] && ! has noauth_open; then
+		reply '{"error":{"message":"Authentication Error"}}' 401
+		exit 0
+	fi
+	case $path in
+	/model/info)
+		if has model_bad_json; then reply '{' 200; elif has model_no_data; then reply '{}' 200; else reply '{"data":[]}' 200; fi
+		;;
+	/v1/models) reply '{"data":[]}' 200 ;;
+	/key/list) has keys_missing && reply '{"total":0}' 200 || reply '{"keys":[]}' 200 ;;
+	/user/list) reply '{"users":[]}' 200 ;;
+	*) reply '{}' 404 ;;
+	esac
+	;;
+esac

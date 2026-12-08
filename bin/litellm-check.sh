@@ -1,24 +1,42 @@
 #!/usr/bin/env bash
+# Tracing off before anything else: an inherited xtrace (bash -x, exported
+# SHELLOPTS) would print the master key assignment and the auth header.
+set +xv
+unset BASH_XTRACEFD
+set -uo pipefail
 # Filtered state check of the LiteLLM gateway deployed by roles/litellm.
 # Prints only HTTP status codes, booleans, counts, names of Docker objects and
 # the firewall unit state: never a response body, a header, an environment or a
 # key. The master key is read from the running container into a variable and
 # handed to curl through a file descriptor (not on its command line).
 #
-#   bin/litellm-check.sh        (or: make litellm-check)
-#   exit 0: gateway healthy, management API protected, pinned image, DB model
-#   storage on, no provider key in the environment, Postgres not published.
-#   Catalogue counts (models, keys) are informational.
+#   bin/litellm-check.sh              (or: make litellm-check)
+#   bin/litellm-check.sh --rollback   old configuration (role README → Rollback):
+#                                     store_model_in_db false, provider keys present
 #
-# Needs docker access (docker group or root). The chain rule count needs root
-# (sudo -n); without it the line says needs-root.
-set -uo pipefail
+# Exit 0, RESULT=PASS: every observation was made and holds (catalogue counts
+# must be measured; their value is informational). Exit 1, RESULT=FAIL: an
+# observation failed or does not hold. Exit 2, RESULT=INCOMPLETE: everything
+# observed holds, but the LAN filter chain could not be read (needs root).
+#
+# Needs docker access (docker group or root).
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 APP=${LITELLM_CONTAINER:-litellm}
 DB=${LITELLM_DB_CONTAINER:-litellm-db}
 URL=${LITELLM_URL:-http://127.0.0.1:${LITELLM_HOST_PORT:-4000}}
-fails=0
+PROFILE=current
+case "${1:-}" in
+--rollback) PROFILE=rollback ;;
+"") ;;
+*)
+	echo "usage: $0 [--rollback]" >&2
+	exit 64
+	;;
+esac
+fails=0 unobserved=0
+# Assigned through cmd (printf -v).
+app_state='' MK='' n='' f='' img='' vol='' ports='' binds=''
 
 out() { printf '%s=%s\n' "$1" "$2"; }
 want() { # want <name> <value> <expected regex>
@@ -39,8 +57,8 @@ get() {
 	[[ $CODE =~ ^[0-9]{3}$ ]] || CODE=000
 }
 
-# jcount <python expression on d>: prints its result, or parse_error.
-jcount() {
+# jval <python expression on d>: prints its result, or parse_error.
+jval() {
 	python3 -I -c "import json,sys
 try:
     d=json.loads(sys.stdin.read()); print($1)
@@ -48,50 +66,96 @@ except Exception:
     print('parse_error')" <<<"$BODY" 2>/dev/null || echo parse_error
 }
 
-if ! docker container inspect "$APP" >/dev/null 2>&1; then
-	out app_container_present false
-	echo "RESULT=FAIL"
+# cmd <var> <command...>: stdout into <var>, or the literal "error" when the
+# command fails (exit status kept, not hidden by a pipe).
+cmd() {
+	local __v
+	if __v=$("${@:2}" 2>/dev/null); then printf -v "$1" '%s' "$__v"; else printf -v "$1" error; fi
+}
+
+cmd app_state docker container inspect "$APP" --format '{{.State.Running}}'
+if [ "$app_state" != true ]; then
+	out app_running false
+	echo "RESULT=FAIL (1)"
 	exit 1
 fi
-MK=$(docker exec "$APP" printenv LITELLM_MASTER_KEY 2>/dev/null)
+cmd MK docker exec "$APP" printenv LITELLM_MASTER_KEY
+[ "$MK" = error ] && MK=
 want master_key_present "$([ -n "$MK" ] && echo true || echo false)" true
 
 get /health/readiness
 want readiness_http "$CODE" 200
-want readiness_db_connected "$(jcount "str(d.get('db')=='connected').lower()")" true
+want readiness_db_connected "$(jval "str(d['db']=='connected').lower()")" true
 
 get /model/info
 want model_info_noauth_http "$CODE" '401|403'
 get /model/info auth
 want model_info_auth_http "$CODE" 200
-out model_info_count "$(jcount "len(d['data'])")"
+want model_info_count "$(jval "len(d['data'])")" '[0-9]+'
 get /v1/models auth
 want v1_models_auth_http "$CODE" 200
-out v1_models_count "$(jcount "len(d['data'])")"
+want v1_models_count "$(jval "len(d['data'])")" '[0-9]+'
 get /key/list auth
 want key_list_auth_http "$CODE" 200
-out key_list_count "$(jcount "len(d['keys'])")"
+want key_list_count "$(jval "len(d['keys'])")" '[0-9]+'
+get /user/list auth
+want user_list_auth_http "$CODE" 200
+want user_list_count "$(jval "len(d['users'])")" '[0-9]+'
+MK=
 unset MK BODY
 
-want store_model_in_db "$(docker exec "$APP" grep -cx '  store_model_in_db: true' /app/config.yaml 2>/dev/null | grep -qx 1 && echo true || echo false)" true
-# Names only, counted inside the container: provider keys are not injected anymore.
-n=$(docker exec "$APP" sh -c 'env | cut -d= -f1 | grep -cE "_API_KEY$"; true' 2>/dev/null)
-want provider_key_env_count "${n:-error}" 0
+if [ "$PROFILE" = rollback ]; then store=false provider='[1-9][0-9]*'; else store=true provider=0; fi
+cmd n docker exec "$APP" grep -cx '  store_model_in_db: true' /app/config.yaml
+case $n in 1) v=true ;; 0) v=false ;; *) v=error ;; esac
+# grep -c exits 1 on 0 matches: cmd then gives "error"; tell it apart from a failed exec.
+if [ "$v" = error ]; then
+	cmd f docker exec "$APP" test -r /app/config.yaml
+	[ "$f" != error ] && v=false
+fi
+want store_model_in_db "$v" "$store"
+# Names only, counted inside the container ($? is the in-container grep status).
+# shellcheck disable=SC2016
+cmd n docker exec "$APP" sh -c 'env | cut -d= -f1 | grep -cE "_API_KEY$"; [ $? -le 1 ]'
+want provider_key_env_count "$n" "$provider"
 
 pinned="$(sed -nE 's/^litellm_image: (.+)$/\1/p' "$REPO/roles/litellm/defaults/main.yml")@$(sed -nE 's/^litellm_image_digest: (sha256:[0-9a-f]{64})$/\1/p' "$REPO/roles/litellm/defaults/main.yml")"
-want image_pinned "$([ "$(docker inspect "$APP" --format '{{.Config.Image}}' 2>/dev/null)" = "$pinned" ] && echo true || echo false)" true
+cmd img docker inspect "$APP" --format '{{.Config.Image}}'
+want image_pinned "$([ "$img" != error ] && [ "$img" = "$pinned" ] && echo true || echo false)" true
 
-out db_volume "$(docker inspect "$DB" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' 2>/dev/null || echo error)"
-want db_published_ports "$(docker port "$DB" 2>/dev/null | wc -l)" 0
+cmd vol docker inspect "$DB" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}'
+out db_volume "${vol:-missing}"
+# Not through want: the sentinels "missing" and "error" would match a name regex.
+[ -n "$vol" ] && [ "$vol" != error ] || fails=$((fails + 1))
+# shellcheck disable=SC2016 # Go template variables, not shell
+cmd ports docker inspect "$DB" --format '{{range $p, $b := .NetworkSettings.Ports}}{{if $b}}{{$p}} {{end}}{{end}}'
+[ "$ports" = error ] || ports=$(wc -w <<<"$ports")
+want db_published_ports "$ports" 0
 
-out firewall_unit "$(systemctl is-active litellm-firewall.service 2>/dev/null)"
-if rules=$(sudo -n iptables -S LITELLM-INGRESS 2>/dev/null); then
-	out firewall_chain_rules "$(grep -c . <<<"$rules")"
+# Filter expected when the app port is published off loopback. Addresses never printed.
+# shellcheck disable=SC2016 # Go template variables, not shell
+cmd binds docker inspect "$APP" --format '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}} {{end}}{{end}}'
+if [ "$binds" = error ] || [ -z "$binds" ]; then
+	want app_lan_exposed error 'true|false'
 else
-	out firewall_chain_rules needs-root
+	lan=false
+	for b in $binds; do [[ $b == 127.* ]] || lan=true; done
+	out app_lan_exposed "$lan"
+	if [ "$lan" = true ]; then
+		want firewall_unit "$(systemctl is-active litellm-firewall.service 2>/dev/null)" active
+		if rules=$(sudo -n iptables -S LITELLM-INGRESS 2>/dev/null); then
+			want firewall_chain_rules "$(grep -c . <<<"$rules")" '[1-9][0-9]*'
+		else
+			out firewall_chain_rules unavailable-needs-root
+			unobserved=$((unobserved + 1))
+		fi
+	fi
 fi
 
-if [ "$fails" -eq 0 ]; then echo "RESULT=PASS"; else
+if [ "$fails" -gt 0 ]; then
 	echo "RESULT=FAIL ($fails)"
 	exit 1
+elif [ "$unobserved" -gt 0 ]; then
+	echo "RESULT=INCOMPLETE ($unobserved not observed)"
+	exit 2
 fi
+echo "RESULT=PASS"

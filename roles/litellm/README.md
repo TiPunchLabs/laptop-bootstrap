@@ -189,17 +189,25 @@ template or environment recreates or restarts the app container only.
 make litellm-check   # = bin/litellm-check.sh, needs docker access
 ```
 
-It reads the master key from the running container into a shell variable (never
-printed, given to curl through a file descriptor) and prints only `name=value`
-lines: readiness status and `db` connected, `/model/info` without auth (401/403
-expected) and with auth (200), the model counts of `/model/info` and `/v1/models`,
-the virtual key count of `/key/list`, `store_model_in_db` in the container's
+It turns shell tracing off first (even under `bash -x` or an exported
+`SHELLOPTS`), reads the master key from the running container into a shell variable
+(never printed, given to curl through a file descriptor) and prints only
+`name=value` lines: readiness status and `db` connected, `/model/info` without auth
+(401/403 expected) and with auth (200), the counts of `/model/info`, `/v1/models`,
+`/key/list` and `/user/list`, `store_model_in_db` in the container's
 `/app/config.yaml`, the number of `*_API_KEY` variables in the container (0
 expected), whether the container runs the pinned image, the Postgres volume in use,
-the Postgres published port count (0), the firewall unit state and the
-`LITELLM-INGRESS` rule count (needs root: `needs-root` otherwise). No response body,
-header or environment value is shown. Exit 0 and `RESULT=PASS` when every expected
-value holds; the catalogue counts are informational.
+the Postgres published port count (0), whether the app port leaves loopback and, if
+so, the firewall unit state and the `LITELLM-INGRESS` rule count. No response body,
+header, address or environment value is shown.
+
+Fail-closed: a failed command, a missing DB mount or a response that does not parse
+gives `error`/`missing`/`parse_error` and `RESULT=FAIL` (exit 1). The catalogue
+counts must be measured; their value is informational. The filter chain needs root
+(`sudo -n`): without it the line says `unavailable-needs-root` and the result is
+`RESULT=INCOMPLETE` (exit 2), never `PASS`. Run `sudo bin/litellm-check.sh` for a
+complete result. `--rollback` switches the two expectations of the previous
+configuration (see below). Tests: `test/litellm/run-check-tests.sh`.
 
 ## Preflights
 
@@ -420,23 +428,37 @@ the inventory is in design §8.2.
 ## Rollback to the previous volume
 
 The 2026-12 rebuild leaves `litellm_pgdata` (old virtual keys, users, spend)
-detached. To go back to the previous gateway (old models, provider keys and
-volume):
+detached. To go back to the previous gateway (old models, provider keys, volume
+and LiteLLM v1.109.1), revert the change but **keep the check tooling**, so the
+validation below still exists afterwards:
 
-1. Revert the change on a branch: `git revert -m 1 <merge commit>` (restores
-   `litellm_model_list`, `litellm_settings`, `litellm_provider_env` and
-   `litellm_db_volume_name: litellm_pgdata`; the three provider vault entries are
-   still there). PR, merge.
-2. `make play-litellm`: `litellm-db` is recreated on `litellm_pgdata` (the
-   preflights check that no other container uses it and that its Postgres major is
-   16), `litellm` is recreated with the provider keys and the 11 models.
-3. `make litellm-check`: `db_volume=litellm_pgdata`; `store_model_in_db=false` and a
-   non-zero `provider_key_env_count` are expected there, so `RESULT=FAIL` is normal
-   for the old configuration. Old virtual keys work again.
+```bash
+git switch main && git pull --ff-only --autostash
+git switch -c revert/litellm-bare-gateway
+git revert --no-commit -m 1 <merge commit of the blank-gateway PR>
+git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile
+git commit -m "revert(litellm): back to the previous gateway, keep litellm-check"
+git push -u origin revert/litellm-bare-gateway    # PR, merge (owner)
+```
 
-`litellm_pgdata_v2` is then detached in turn and kept. Rehearsed on the smoke VM
-(mission 2026-12-08: the old key and the 11 models came back). Removing either
-volume is a manual owner decision (`docker volume rm`), never done by the role.
+The revert brings back `litellm_model_list`, `litellm_settings`,
+`litellm_provider_env`, `litellm_db_volume_name: litellm_pgdata` and the v1.109.1
+pin (the three provider vault entries are still there); `git restore` keeps
+`bin/litellm-check.sh` and the `litellm-check` target of the current `main`. Then:
+
+```bash
+make play-litellm                  # litellm-db recreated on litellm_pgdata (preflights:
+                                   # no other container on it, Postgres major 16)
+bin/litellm-check.sh --rollback    # expects store_model_in_db=false and provider keys
+                                   # present; db_volume=litellm_pgdata, old key count
+```
+
+`RESULT=PASS` (or `INCOMPLETE` without root for the filter chain) confirms the old
+gateway. `litellm_pgdata_v2` is then detached in turn and kept. This exact sequence
+was rehearsed (mission 2026-12-08, cycle 1): git steps in a scratch clone, the
+resulting tree played on the smoke VM, `--rollback` check PASS with the old key and
+the 11 models back. Removing either volume is a manual owner decision
+(`docker volume rm`), never done by the role.
 
 ## Terraform hand-off
 
@@ -471,6 +493,7 @@ Two sources of truth must not coexist: do not put models back in `config.yaml`.
 
 ```bash
 test/litellm/run-rehearsals.sh   # one line per case, exit 1 if any case fails
+test/litellm/run-check-tests.sh  # bin/litellm-check.sh: failure paths, tracing (synthetic key)
 make litellm-check               # live gateway, filtered (see Checking the state)
 ```
 

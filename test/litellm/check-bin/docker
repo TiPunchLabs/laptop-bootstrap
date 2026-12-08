@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Test double for bin/litellm-check.sh. Faults: comma list in $CASE.
+has() { [[ ,${CASE:-}, == *,$1,* ]]; }
+case "$1" in
+container)
+	has app_down && echo false || echo true
+	;;
+exec)
+	case "$3" in
+	printenv) echo "$SYNTH_KEY" ;;
+	grep)
+		has exec_fail && exit 1
+		has store_off && {
+			echo 0
+			exit 1
+		}
+		echo 1
+		;;
+	test) has exec_fail && exit 1 || exit 0 ;;
+	sh)
+		has env_fail && exit 2
+		has providers && echo 3 || echo 0
+		;;
+	*) exit 9 ;;
+	esac
+	;;
+inspect)
+	case "$4" in
+	*Config.Image*) has wrong_image && echo other/image@sha256:0 || echo "$PINNED" ;;
+	*Mounts*)
+		has db_inspect_fail && exit 1
+		has no_mount && echo "" || echo litellm_pgdata_v2
+		;;
+	*HostIp*)
+		has binds_fail && exit 1
+		has loopback && echo "127.0.0.1 " || echo "0.0.0.0 "
+		;;
+	*Ports*)
+		has db_ports_fail && exit 1
+		has db_published && echo "5432/tcp " || echo ""
+		;;
+	*) exit 9 ;;
+	esac
+	;;
+*) exit 9 ;;
+esac
