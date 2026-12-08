@@ -1,7 +1,7 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PARTIAL — tout ce qui est vérifiable hors du poste est VERIFIED (VM de smoke, dépôt) ; la colonne « poste » d'AC1-AC6 attend l'exécution de `make play-litellm` par le propriétaire.
-Version: __HEAD__ (tête de la PR #77 pour le contenu après le cycle de correction 1 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Version: f01a4f4 (tête de la PR #77 pour le contenu après le cycle de correction 1 ; seul le commit suivant, qui renseigne cette ligne, la suit)
 Cycle de revue : 1 sur 3 (review-1 CHANGES_REQUESTED, F1-F3 corrigés, voir §9).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
