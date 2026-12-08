@@ -1,7 +1,7 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PASS — AC1-AC7 et AC-SAFE sont VERIFIED, sur la VM comme sur le poste (§3, §11). L'idempotence sur le poste repose sur la capture d'écran du propriétaire, transcrite au §11. Reste hors dépôt : la restriction LAN/VPN du reverse proxy homelab.
-Version: __HEAD__ (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Version: 542f228 (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
 Cycles de revue : 3 sur 3 (review-1 et review-2 CHANGES_REQUESTED, review-3 PASS_WITH_RESERVATIONS sur `2063dc6` : F1, F2, F3 fermés ; voir §9 et §10).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
