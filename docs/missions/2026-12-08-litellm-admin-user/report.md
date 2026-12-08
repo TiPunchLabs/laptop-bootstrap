@@ -1,7 +1,7 @@
 # Report — restore the owner's LiteLLM admin account (laptop-bootstrap/2026-12-08-litellm-admin-user)
 
-Verdict: PARTIAL. AC1, AC3 and AC4 are VERIFIED. AC2 is half done: the invitation link was produced and sent to the pilot, but the owner's sign-in is still to be confirmed. The verdict becomes PASS when the owner confirms.
-Version: 045b461 (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`; only the next commit, which sets this line and records the hook incident, follows it)
+Verdict: PASS. AC1, AC2, AC3, AC4 and AC-SAFE are VERIFIED. AC2 rests on the owner's confirmation, 2026-12-08T18:16:50Z, relayed by the pilot.
+Version: a03b04e (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`; only the next commit, which records AC2 and sets this line, follows it)
 Deviation (approved): a temporary key existed for about 0.2 s, owned by the owner's user (pilot ruling 2026-12-08T18:02:36Z, option A). Details in Deviations.
 
 ## Executive summary
@@ -10,7 +10,7 @@ Deviation (approved): a temporary key existed for about 0.2 s, owned by the owne
 - Done on the laptop: owner user created (`proxy_admin`, owner e-mail, no key); invitation created; link sent to the pilot only. End state: 1 user, 0 keys, 0 models, env login still disabled.
 - Finding: `/invitation/new` with the master key fails on a blank database (foreign key on the invitation's creator). A temporary key owned by the new admin works around this. The pilot approved the workaround with conditions.
 - Documented: `roles/litellm/README.md`, new subsection "Restore the admin on a blank database (invitation)". It was run verbatim on the smoke VM, together with the full onboarding and sign-in chain.
-- Remaining: the owner signs in through the link and confirms that the admin pages are available (AC2).
+- Owner sign-in: confirmed 2026-12-08T18:16:50Z (AC2). Nothing remains open in the mission.
 
 ## Initial state and scope
 
@@ -48,7 +48,7 @@ Smoke VM (`test/smoke`, allowed without asking):
 Evidence directory, outside git: `~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-admin-user/` (`create-admin.log`, `invite.log`, `check-after.log`, `smoke-up.log`, `smoke-replay.log`, `smoke-readme-block.log`, `smoke-onboarding.log`). None of them contains the e-mail, a key or an invitation id.
 
 - AC1, owner user, `proxy_admin`, owner e-mail: `GET /user/info?user_id=1b82041f-…` → `user_info_http=200 role=proxy_admin has_email=True user_keys=0`. The e-mail was checked against the hand-off value without being printed (`create-admin.log`). VERIFIED.
-- AC2, link produced and relayed: `invitation_new_http=200` (`invite.log`); `hc send t2` exit 0. Owner sign-in and admin pages: NOT_VERIFIED (waiting for the owner). Same chain on the smoke VM: `get_token=200`, `claim_token=200`, `login_db_admin=303`, `login_wrong_password=401`, `link_reuse=401` (`smoke-onboarding.log`). PARTIAL.
+- AC2, link produced and relayed: `invitation_new_http=200` (`invite.log`); `hc send t2` exit 0. Owner sign-in and admin pages: owner confirmation relayed by the pilot, 2026-12-08T18:16:50Z, verbatim: « OK admin, je vois les pages admin ». Same chain on the smoke VM: `get_token=200`, `claim_token=200`, `login_db_admin=303`, `login_wrong_password=401`, `link_reuse=401` (`smoke-onboarding.log`). VERIFIED (owner confirmation).
 - AC3, README procedure tested, no secret printed: the bash block was extracted from the README with `awk` and run verbatim on the smoke VM. The only change was `<owner e-mail>` → `smoke-admin@example.invalid`, applied by `sed` and shown by `diff`. It ran as root via `sudo bash -s`, because the vagrant user is not in the docker group. Output: `user_new=200`, `key_generate=200`, `invitation_new=200`, `key_delete=200`, `user_info=200 role=proxy_admin keys=0`, then the link, which is the only intended secret output. Also on the VM: master-key `/invitation/new` → 400 with `LiteLLM_InvitationLink_created_by_fkey` in the logs, confirming the cause stated in the README. The laptop run used the same endpoints and bodies through the scratchpad scripts. VERIFIED.
 - AC4, nothing else changed: `bin/litellm-check.sh` after the change → `RESULT=PASS`, `user_list_count=1`, `key_list_count=0`, `model_info_count=0`, `v1_models_count=0`, `provider_key_env_count=0` (`check-after.log`). In the container: `disable_env_credential_login: true` present (count 1), `UI_*` variables count 0. VERIFIED.
 - AC-SAFE: no vault access, no `make play`/`ansible-playbook` on the laptop, owner's main-checkout work untouched, old volume untouched. The e-mail is absent from the versioned files (`grep -c` = 0 on README and mission files). Hooks run at commit. VERIFIED.
@@ -70,5 +70,5 @@ Evidence directory, outside git: `~/.local/share/laptop-bootstrap-agent/2026-12-
 
 ## Recommended next action
 
-- Owner: open the link, set a password, sign in with the e-mail, check Internal Users shows `proxy_admin` and that the admin pages load, and tell the pilot. That closes AC2, and the verdict becomes PASS.
+- Mission complete: the owner signed in as `proxy_admin` (AC2). The PR is for the owner to merge.
 - Owner decision: `make smoke-down` when the VM is no longer needed.
