@@ -101,3 +101,23 @@ outputs only). Review cap 3.
   can be dropped if the owner prefers to stay. Keep the Postgres major unless the new release requires otherwise.
 - In report.md, add a short French section « Version LiteLLM » and a decision D-LITELLM-VERSION (stay on v1.109.1 /
   move to <latest>) with your recommendation and consequences. If no newer stable exists, say so with the source.
+
+## State
+
+- Phase: report (S1); laptop column pending the owner's run
+- Branch / worktree: feat/litellm-bare-gateway (upstream to origin/main unset) / .worktrees/litellm-bare-gateway
+- Base commit: e5ddb31
+- Evidence dir: ~/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gateway/ (filtered outputs only)
+- Main-checkout snapshot baseline: main-tree-snap-baseline.txt in the evidence dir (excludes `.worktrees/`, the pilot's worktree area)
+- Smoke VM: domain smoke-litellm-bare-gateway_default, driven from the host venv over SSH (docs/guide-smoke-test-vagrant.md: the VM's community.docker 3.7.0 lacks state: healthy / pull: missing)
+- Reviewer: routed by the pilot
+- Next step: Codex review of PR #77, then owner merge + laptop runs (report.md §8)
+
+## Log
+
+- 2026-12-08 inspect: snapshot taken; DB model storage switch confirmed in the v1.109.1 image (proxy_server.py:7195).
+- 2026-12-08 implement: role, group_vars, template, check script, README, CLAUDE.md, BACKLOG.
+- 2026-12-08 verify: VM found that a removed env variable stays in a restarted container; fixed with comparisons env strict. AC1-AC6 (VM part) verified, rollback rehearsed.
+- 2026-12-08 incident: bin/check_make_venv_tools.sh run once without the dummy vault file; ansible-lint called the vault script, gpg failed (Cannot allocate memory), nothing decrypted or shown. All later runs through a wrapper that sets the dummy file.
+- 2026-12-08 addendum 1: latest stable v1.112.3 found; bump as a separate commit.
+- 2026-12-08 report: commits 0482493 (blank gateway) and 3c12c20 (v1.112.3), PR #77 opened, report.md written (PARTIAL, laptop pending).
