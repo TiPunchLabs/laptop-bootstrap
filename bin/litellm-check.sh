@@ -36,7 +36,7 @@ case "${1:-}" in
 esac
 fails=0 unobserved=0
 # Assigned through cmd (printf -v).
-app_state='' MK='' n='' f='' img='' vol='' ports='' binds=''
+app_state='' MK='' n='' img='' vol='' ports='' binds=''
 
 out() { printf '%s=%s\n' "$1" "$2"; }
 want() { # want <name> <value> <expected regex>
@@ -105,15 +105,12 @@ MK=
 unset MK BODY
 
 if [ "$PROFILE" = rollback ]; then store=false provider='[1-9][0-9]*'; else store=true provider=0; fi
-cmd n docker exec "$APP" grep -cx '  store_model_in_db: true' /app/config.yaml
+# In-container grep: $? 0 or 1 (match or not) is a measurement, 2 (unreadable) an error.
+# shellcheck disable=SC2016
+cmd n docker exec "$APP" sh -c 'grep -cx "  store_model_in_db: true" /app/config.yaml; [ $? -le 1 ]'
 case $n in 1) v=true ;; 0) v=false ;; *) v=error ;; esac
-# grep -c exits 1 on 0 matches: cmd then gives "error"; tell it apart from a failed exec.
-if [ "$v" = error ]; then
-	cmd f docker exec "$APP" test -r /app/config.yaml
-	[ "$f" != error ] && v=false
-fi
 want store_model_in_db "$v" "$store"
-# Names only, counted inside the container ($? is the in-container grep status).
+# Names only, counted inside the container.
 # shellcheck disable=SC2016
 cmd n docker exec "$APP" sh -c 'env | cut -d= -f1 | grep -cE "_API_KEY$"; [ $? -le 1 ]'
 want provider_key_env_count "$n" "$provider"

@@ -8,18 +8,17 @@ container)
 exec)
 	case "$3" in
 	printenv) echo "$SYNTH_KEY" ;;
-	grep)
-		has exec_fail && exit 1
-		has store_off && {
-			echo 0
-			exit 1
-		}
-		echo 1
-		;;
-	test) has exec_fail && exit 1 || exit 0 ;;
 	sh)
-		has env_fail && exit 2
-		has providers && echo 3 || echo 0
+		case "$5" in
+		*store_model_in_db*)
+			has exec_fail && exit 2
+			has store_off && echo 0 || echo 1
+			;;
+		*)
+			has env_fail && exit 2
+			has providers && echo 3 || echo 0
+			;;
+		esac
 		;;
 	*) exit 9 ;;
 	esac
