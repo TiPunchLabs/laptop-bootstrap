@@ -4,7 +4,7 @@ Open work, cleanup and deferred improvements. GitHub issues are disabled on this
 repo, so this file is the single place to track them. Remove an entry once it is
 done (git history keeps the trace).
 
-Last review: 2026-12-03.
+Last review: 2026-12-08.
 
 ## In progress
 
@@ -139,6 +139,16 @@ Optional; none of these blocks anything.
   (container `portainer`). Running that repo's `deploy.yml` would now conflict
   with it (same container name, a second server, an agent on `0.0.0.0:9001`):
   removing the role there is no longer optional cleanup.
+
+### LiteLLM — old volume `litellm_pgdata` kept for rollback
+- Detached by the blank-gateway rebuild (mission `2026-12-08-litellm-bare-gateway`),
+  holds the compose-era virtual keys. Remove it (`docker volume rm`, owner) once the
+  Terraform-managed catalogue is accepted and no rollback is wanted.
+- Same mission: the `never` tag on the `litellm` include is kept; removing it (LiteLLM
+  in full runs) is an owner decision now that the compose takeover is over.
+- `open_webui` and `portainer` compare `env` with the module default (only added
+  variables recreate the container); `litellm` now uses `comparisons: env: strict`
+  after a removed variable stayed in place on the smoke VM.
 
 ### Ollama listens on every interface
 - `ollama.service` drop-in sets `OLLAMA_HOST=0.0.0.0`, so the unauthenticated

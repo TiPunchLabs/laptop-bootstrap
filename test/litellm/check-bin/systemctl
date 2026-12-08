@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Test double: litellm-firewall.service state.
+if [[ ,${CASE:-}, == *,fw_inactive,* ]]; then
+	echo inactive
+	exit 3
+fi
+echo active

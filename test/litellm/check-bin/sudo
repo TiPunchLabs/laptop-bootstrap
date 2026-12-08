@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Test double: `sudo -n iptables -S LITELLM-INGRESS`; no_root = no passwordless sudo.
+[[ ,${CASE:-}, == *,no_root,* ]] && exit 1
+[ "$*" = "-n iptables -S LITELLM-INGRESS" ] || exit 9
+printf '%s\n' '-N LITELLM-INGRESS' '-A LITELLM-INGRESS -j RETURN' '-A LITELLM-INGRESS -j DROP'

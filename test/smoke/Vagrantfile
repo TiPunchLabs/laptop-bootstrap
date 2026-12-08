@@ -73,9 +73,6 @@ Vagrant.configure("2") do |config|
       vault_litellm_salt_key: "smoke-salt-key",
       vault_litellm_db_password: "smoke-db-password",
       vault_litellm_ui_password: "smoke-ui-password",
-      vault_litellm_anthropic_api_key: "smoke-anthropic",
-      vault_litellm_deepseek_api_key: "smoke-deepseek",
-      vault_litellm_groq_api_key: "smoke-groq",
     }
   end
 end

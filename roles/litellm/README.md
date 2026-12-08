@@ -1,9 +1,8 @@
 # litellm
 
-Run the [LiteLLM](https://docs.litellm.ai/) proxy and its Postgres on the laptop as
-two plain Docker containers, replacing the hand-run compose stack in
-`/opt/litellm`. Images pinned by digest, config rendered from variables, secrets
-from the vault, loopback by default. Optionally published to the LAN for a
+Run a **blank** [LiteLLM](https://docs.litellm.ai/) gateway and its Postgres on the
+laptop as two plain Docker containers. Images pinned by digest, a minimal config,
+startup secrets from the vault, loopback by default. Optionally published to the LAN for a
 reverse proxy, behind the same DOCKER-USER source filter as `open_webui` and
 `portainer` (role [`docker_port_filter`](../docker_port_filter/README.md)).
 
@@ -11,9 +10,18 @@ Managed with `community.docker` (`docker_network`, `docker_volume`,
 `docker_container`). No compose file, no automatic update. The only systemd unit is
 the LAN filter, installed only when the port leaves loopback.
 
-On this laptop the role **adopts** the existing Postgres volume `litellm_pgdata`
-(same images as the compose stack, no data migration). Design and decisions:
-`docs/missions/2026-11-28-litellm-local/design.md`.
+The role provisions the gateway only: containers, network, volume, startup
+secrets (DB connection, master key, salt key), `config.yaml`, readiness and the LAN
+filter. It creates **no** model, alias, virtual key or application user, and
+injects no provider key. That catalogue is managed through the management API
+(Terraform, see [Terraform hand-off](#terraform-hand-off)); `store_model_in_db`
+makes LiteLLM persist it in Postgres.
+
+On this laptop the data lives in the volume `litellm_pgdata_v2`, created by the
+2026-12 rebuild. The previous volume `litellm_pgdata` (compose-era data, old
+virtual keys) stays detached and untouched for a rollback. History and the
+compose takeover: `docs/missions/2026-11-28-litellm-local/design.md`; the blank
+gateway: `docs/missions/2026-12-08-litellm-bare-gateway/`.
 
 ## What it runs
 
@@ -23,9 +31,9 @@ On this laptop the role **adopts** the existing Postgres volume `litellm_pgdata`
 | `litellm-db` | `postgres` (alpine) | `litellm` | never |
 
 Both use restart policy `unless-stopped`. The app reaches the DB by container name
-on the user-defined bridge `litellm`, which has egress (the app calls the model
-providers). `host.docker.internal` maps to the host gateway so models can reach
-Ollama on the laptop.
+on the user-defined bridge `litellm`, which has egress (models created later call
+their providers). `host.docker.internal` maps to the host gateway, so a model
+created later can reach Ollama on the laptop.
 
 Images are referenced by digest (`name@sha256:...`), not by tag.
 `community.docker` cannot resolve `name:tag@digest`, and a digest reference matches
@@ -33,42 +41,64 @@ the image the compose stack already pulled (no download at the cutover). The tag
 (`litellm_version`, `litellm_db_version`) is kept for the role's asserts and for
 humans; the run checks that the container really runs the pinned image.
 
-`config.yaml` is rendered to `/etc/litellm/config.yaml` from `litellm_model_list`
-and `litellm_settings`. It holds no secret: provider keys are
-`os.environ/<NAME>` references, resolved from the container environment.
+`config.yaml` is rendered to `/etc/litellm/config.yaml` and holds no secret and no
+model:
+
+```yaml
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  store_model_in_db: true
+  disable_env_credential_login: true   # only when litellm_disable_env_credential_login
+```
+
+`store_model_in_db: true` is the switch that makes `/model/new` (and the other model
+write routes) persist models in Postgres; without it LiteLLM answers 500 ("Set
+STORE_MODEL_IN_DB=True"). Source in the pinned v1.112.3 image:
+`litellm/proxy/proxy_server.py:7299` reads `general_settings.store_model_in_db`,
+`litellm/proxy/management_endpoints/model_management_endpoints.py:3120,3179` gate
+`/model/new` on it (v1.109.1: lines 7195 and 2907, 2966). Credentials of DB-stored models are encrypted with
+`LITELLM_SALT_KEY`.
+
+Global settings of the previous config, and where they went:
+
+| Setting | Decision | Reason |
+|---|---|---|
+| `model_list`, aliases, per-model params (`additional_drop_params`) | removed | catalogue: created through the API (Terraform) |
+| provider keys (`ANTHROPIC/DEEPSEEK/GROQ_API_KEY` env) | removed | not needed to start; credentials go with the models, stored encrypted in the DB |
+| `litellm_settings.drop_params`, `num_retries`, `request_timeout` | removed | model-call behaviour, not startup, security or operation; set per model (`litellm_params`) by Terraform if needed |
+| `disable_env_credential_login` | kept (`true` here) | security: no shared env login to the UI. See [Admin UI login](#admin-ui-login) |
+| API docs off (`NO_DOCS`, `NO_REDOC`, `NO_OPENAPI`) | kept | security: smaller public surface |
+| `PROXY_BASE_URL` | kept (empty here) | operation, unchanged |
 
 ## Prerequisites
 
 - Docker Engine: the role depends on the `docker` role (`meta/main.yml`), so
   `--tags litellm` installs or checks Docker first, then runs `litellm`.
-- Host port `4000` free (`ss -ltn | grep 4000`); on this laptop the old compose
-  stack must be neutralised first (see [Cutover](#cutover-from-the-optlitellm-compose-stack)).
-- The eight vault entries below filled by the owner.
+- Host port `4000` free (`ss -ltn | grep 4000`), or used by the role's own
+  `litellm` container.
+- The vault entries below filled by the owner.
 
 ## Variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `litellm_image` | `ghcr.io/berriai/litellm` | LiteLLM image, without tag |
-| `litellm_version` | `v1.109.1` | Release tag (`vX.Y.Z`), kept for asserts and docs |
-| `litellm_image_digest` | `sha256:1117...` (see defaults) | Digest actually pulled and run. Must be `sha256:<64 hex>` |
+| `litellm_version` | `v1.112.3` | Release tag (`vX.Y.Z`), kept for asserts and docs |
+| `litellm_image_digest` | `sha256:316c...` (see defaults) | Digest actually pulled and run. Must be `sha256:<64 hex>` |
 | `litellm_db_image` | `postgres` | Postgres image, without tag |
 | `litellm_db_version` | `16.16-alpine3.24` | Postgres tag. Its major must match the data directory |
 | `litellm_db_image_digest` | `sha256:81e7...` (see defaults) | Postgres digest actually run |
 | `litellm_container_name` | `litellm` | App container name |
 | `litellm_db_container_name` | `litellm-db` | DB container name |
 | `litellm_network_name` | `litellm` | User-defined bridge network |
-| `litellm_db_volume_name` | `litellm-db` | Postgres data volume (this laptop: `litellm_pgdata`, adopted as is) |
+| `litellm_db_volume_name` | `litellm-db` | Postgres data volume (this laptop: `litellm_pgdata_v2`). Created when absent, never recreated or removed |
 | `litellm_db_name`, `litellm_db_user` | `litellm`, `litellm` | Database and role |
 | `litellm_config_dir` | `/etc/litellm` | Directory of the rendered `config.yaml` |
-| `litellm_model_list` | `[]` | `model_list` of `config.yaml` (this laptop: `group_vars/all/vars.yml`) |
-| `litellm_settings` | `{}` | `litellm_settings` of `config.yaml` |
 | `litellm_bind_address` | `127.0.0.1` | Host IPv4 address the port is published on. Not `127.*`: LAN filter installed first |
 | `litellm_host_port` | `4000` | Host port (container port 4000) |
 | `litellm_allowed_sources` | `[]` | IPv4 addresses/CIDRs allowed to reach the port when it is not on loopback (required then) |
 | `litellm_proxy_base_url` | `""` | Sets `PROXY_BASE_URL` only when non-empty (`http(s)://...`) |
 | `litellm_master_key`, `litellm_salt_key`, `litellm_db_password`, `litellm_ui_username`, `litellm_ui_password` | empty (`admin` for the user name) | Secrets, vault aliases only, see [Secrets](#secrets) |
-| `litellm_provider_env` | `{}` | Environment name to value for provider keys (`ANTHROPIC_API_KEY`, ...), vault only |
 | `litellm_health_timeout` | `180` | Seconds the run waits for the DB health check and for `/health/readiness` |
 | `litellm_disable_api_docs` | `true` | Sets `NO_DOCS`, `NO_REDOC`, `NO_OPENAPI`: no Swagger, ReDoc or OpenAPI schema |
 | `litellm_disable_env_credential_login` | `false` | `true`: renders `general_settings.disable_env_credential_login: true` and stops passing `UI_USERNAME`/`UI_PASSWORD`. Only after [Admin UI login](#admin-ui-login) step 1 |
@@ -76,7 +106,7 @@ and `litellm_settings`. It holds no secret: provider keys are
 ## Secrets
 
 The role never holds a secret in the repository. On this laptop the variables are
-aliases, defined in `group_vars/all/vars.yml`, of eight keys in the encrypted
+aliases, defined in `group_vars/all/vars.yml`, of five keys in the encrypted
 `group_vars/all/vault/main.yml`:
 
 | Vault key | Alias |
@@ -86,9 +116,11 @@ aliases, defined in `group_vars/all/vars.yml`, of eight keys in the encrypted
 | `vault_litellm_db_password` | `litellm_db_password` |
 | `vault_litellm_ui_username` | `litellm_ui_username` |
 | `vault_litellm_ui_password` | `litellm_ui_password` |
-| `vault_litellm_anthropic_api_key` | `litellm_provider_env.ANTHROPIC_API_KEY` |
-| `vault_litellm_deepseek_api_key` | `litellm_provider_env.DEEPSEEK_API_KEY` |
-| `vault_litellm_groq_api_key` | `litellm_provider_env.GROQ_API_KEY` |
+
+The UI user name and password are passed only when
+`litellm_disable_env_credential_login` is `false`. The three provider entries
+(`vault_litellm_anthropic_api_key`, `..._deepseek_...`, `..._groq_...`) stay in the
+vault but are no longer read by the role.
 
 Until the owner fills them the aliases are empty and the role **fails closed** at
 its assert (`no_log`, values never shown). Rules enforced by the role:
@@ -96,14 +128,14 @@ its assert (`no_log`, values never shown). Rules enforced by the role:
 - `litellm_master_key` must start with `sk-`. Without a master key LiteLLM runs
   with no authentication at all, so this assert is a security control.
 - `litellm_salt_key`, `litellm_db_password`, `litellm_ui_username`,
-  `litellm_ui_password` must be non-empty; `litellm_provider_env` values must be
-  strings.
-- `LITELLM_SALT_KEY` must never change once credentials or models are stored: it
-  must stay byte-identical to the value used by the compose stack (pass entry
-  `litellm/salt_key`). The master key is kept identical too, because clients use it.
-- On an adopted volume, `litellm_db_password` must equal the existing Postgres role
-  password; `POSTGRES_PASSWORD` only initialises an empty data directory. The
-  readiness probe at the end of the run proves it (`db: connected`).
+  `litellm_ui_password` must be non-empty (the last two unless
+  `litellm_disable_env_credential_login`).
+- `LITELLM_SALT_KEY` must never change once credentials or models are stored in
+  the database: it encrypts them. Not rotated on redeploy.
+- On an existing volume, `litellm_db_password` must equal the Postgres role
+  password set when the volume was initialised; `POSTGRES_PASSWORD` only
+  initialises an empty data directory. The readiness probe at the end of the run
+  proves it (`db: connected`).
 
 LiteLLM has no `_FILE` variant: the secrets go through the container environment
 and are visible to `docker inspect`, that is to root and the docker group on this
@@ -125,27 +157,64 @@ Owner procedure, summarised (full text and commands: design §5):
 Rotation: change `pass`, redo the insertion for that key, `make play-litellm`.
 The salt key is never rotated.
 
-## Running
+## Provisioning
 
 ```bash
 make play-litellm   # = uv run --no-sync .venv/bin/ansible-playbook -i inventory.yml playbook.yml --tags litellm
 ```
 
 The include in `roles/bootstrap/tasks/main.yml` is tagged `[litellm, never]`: an
-untagged `make play` **skips** the role. Reason: the vault secrets are filled by
-the owner and the role fails closed while they are empty, which would break every
-full run. Remove `never` after the cutover is verified to include it in full runs.
+untagged `make play` **skips** the role (kept from the compose takeover; removing
+`never` is a separate decision). The run ends by waiting for `GET
+/health/readiness` to answer 200 with `db: connected` (up to
+`litellm_health_timeout`), then checks that the running container uses the pinned
+image.
 
-The run ends by waiting for `GET /health/readiness` to answer 200 with
-`db: connected` (up to `litellm_health_timeout`), then checks that the running
-container uses the pinned image. A second run reports `changed=0`.
+**Initial rebuild (once, 2026-12).** The first run after the change finds the
+containers on the old volume `litellm_pgdata`. It creates `litellm_pgdata_v2`,
+recreates `litellm-db` on it (Postgres initialises an empty database), recreates
+`litellm` without the provider keys and restarts it so LiteLLM creates its schema.
+`litellm_pgdata` is only detached: no task touches or removes it. Clients stop
+working until Terraform recreates models and keys (see
+[Behaviour changes](#behaviour-changes-2026-12)).
+
+**Ordinary redeploy.** Every later `make play-litellm` reuses `litellm_pgdata_v2`
+as is: nothing is purged, reset or rotated, and models, keys and users created
+through the API stay. A second run of the same code reports `changed=0`. A changed
+template or environment recreates or restarts the app container only.
+
+## Checking the state
+
+```bash
+make litellm-check   # = bin/litellm-check.sh, needs docker access
+```
+
+It turns shell tracing off first (even under `bash -x` or an exported
+`SHELLOPTS`), reads the master key from the running container into a shell variable
+(never printed, given to curl through a file descriptor) and prints only
+`name=value` lines: readiness status and `db` connected, `/model/info` without auth
+(401/403 expected) and with auth (200), the counts of `/model/info`, `/v1/models`,
+`/key/list` and `/user/list`, `store_model_in_db` in the container's
+`/app/config.yaml`, the number of `*_API_KEY` variables in the container (0
+expected), whether the container runs the pinned image, the Postgres volume in use,
+the Postgres published port count (0), whether the app port leaves loopback and, if
+so, the firewall unit state and the `LITELLM-INGRESS` rule count. No response body,
+header, address or environment value is shown.
+
+Fail-closed: a failed command, a missing DB mount or a response that does not parse
+gives `error`/`missing`/`parse_error` and `RESULT=FAIL` (exit 1). The catalogue
+counts must be measured; their value is informational. The filter chain needs root
+(`sudo -n`): without it the line says `unavailable-needs-root` and the result is
+`RESULT=INCOMPLETE` (exit 2), never `PASS`. Run `sudo bin/litellm-check.sh` for a
+complete result. `--rollback` switches the two expectations of the previous
+configuration (see below). Tests: `test/litellm/run-check-tests.sh`.
 
 ## Preflights
 
 Before anything is started the run refuses, with nothing changed:
 
 - Invalid settings: tag or digest format, bind address, port, allowed sources
-  (non-empty when not on loopback), model list, proxy base URL.
+  (non-empty when not on loopback), proxy base URL.
 - Missing or malformed secrets (above).
 - **Any other container on the Postgres volume**, running or stopped: two Postgres
   servers on one data directory corrupt it, and a stopped container with a restart
@@ -169,12 +238,13 @@ docker inspect litellm --format '{{.HostConfig.RestartPolicy.Name}} {{.Config.Im
 make play-litellm                                  # second run: changed=0
 ```
 
-`/health/readiness` carries no version in `v1.109.1`, so the role proves the version
+`/health/readiness` carries no version (`v1.109.1`, `v1.112.3`), so the role proves the version
 by comparing the running container's image id with the pinned image.
 
 ## Cutover from the /opt/litellm compose stack
 
-One-time takeover on this laptop. Everything here is **owner-run or runs on the
+Historical (done in 2026-11, before the blank-gateway rebuild); kept with its
+scripts for reference. One-time takeover on this laptop. Everything here is **owner-run or runs on the
 owner's go**: it needs `pass`, `sudo` and the real Docker. Each step has a stop
 condition; full plan and recovery table: design §7.
 
@@ -301,6 +371,17 @@ removed. Emergency: `docker stop litellm`.
 
 ### Admin UI login
 
+On the blank database of the 2026-12 rebuild no `proxy_admin` user exists. With
+`litellm_disable_env_credential_login: true` (this laptop) the UI therefore has no
+working sign-in until one is created through the API with the master key (Terraform
+mission, or `/user/new` with `user_role: proxy_admin`). The API is never affected.
+Temporary alternative: set the variable to `false` for env login (step 2 below in
+reverse), then back. Measured on v1.112.3 (smoke VM, mission 2026-12-08): the fresh
+database has 0 users; env sign-in (`POST /login`) answers 401 while disabled and 303
+(signed in) once enabled; that first env sign-in creates a `proxy_admin` user row;
+setting the variable back removes `UI_*` from the container and sign-in answers 401
+again.
+
 By default the UI accepts the shared environment credentials
 (`UI_USERNAME`/`UI_PASSWORD` from the vault). LiteLLM flags this as Critical in
 "Deployment health". The switch to a database admin is done after the cutover
@@ -344,10 +425,95 @@ With `litellm_disable_api_docs: true` (default) the container gets `NO_DOCS`,
 Some routes stay public by design (health probes, login, UI settings, `/routes`);
 the inventory is in design §8.2.
 
+## Rollback to the previous volume
+
+The 2026-12 rebuild leaves `litellm_pgdata` (old virtual keys, users, spend)
+detached. To go back to the previous gateway (old models, provider keys, volume
+and LiteLLM v1.109.1), revert the change in a **separate worktree** and keep the
+check tooling. The main checkout is never used for the revert: it may hold local
+changes (here, in `roles/litellm/tasks/main.yml`) on which `git revert` stops.
+
+1. Revert, in a separate worktree from `origin/main` (owner):
+
+   ```bash
+   cd ~/Workspace/02-infrastructure/local/laptop-bootstrap
+   git fetch origin
+   git worktree add -b revert/litellm-bare-gateway ../laptop-bootstrap-rollback origin/main
+   cd ../laptop-bootstrap-rollback
+   uv sync --frozen --python 3.12          # the shared pre-commit hooks run .venv/bin tools
+   git revert --no-commit -m 1 <merge commit of the blank-gateway PR>
+   git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile
+   git commit -m "revert(litellm): back to the previous gateway, keep litellm-check"
+   git push -u origin revert/litellm-bare-gateway
+   ```
+
+   Open the PR from that branch and merge it. The revert brings back
+   `litellm_model_list`, `litellm_settings`, `litellm_provider_env`,
+   `litellm_db_volume_name: litellm_pgdata` and the v1.109.1 pin (the three provider
+   vault entries are still there); `git restore` keeps `bin/litellm-check.sh` and the
+   `litellm-check` target.
+
+2. Bring the main checkout up to date, apply and check (owner):
+
+   ```bash
+   cd ~/Workspace/02-infrastructure/local/laptop-bootstrap
+   git switch main
+   git pull --ff-only --autostash          # local changes set aside and reapplied
+   make play-litellm                       # litellm-db recreated on litellm_pgdata
+   sudo bin/litellm-check.sh --rollback    # store_model_in_db=false, provider keys present
+   git worktree remove ../laptop-bootstrap-rollback
+   ```
+
+`--rollback` expects the previous configuration; `RESULT=PASS` with
+`db_volume=litellm_pgdata` and the old model and key counts confirms it. The
+preflights check that no other container uses `litellm_pgdata` and that its
+Postgres major is 16. `litellm_pgdata_v2` is then detached in turn and kept.
+
+These commands were rehearsed as written (mission 2026-12-08, correction cycle 2):
+in a scratch clone holding the owner's two local changes, with the repository's
+pre-commit hooks installed (only the home directory in the two `cd` lines and the
+merge commit id differ; the PR merge was simulated). The tree of the updated main
+checkout was then played on the smoke VM with the host-venv driver (the VM
+equivalent of `make play-litellm`) and `bin/litellm-check.sh --rollback`, run as
+root, gave `RESULT=PASS` (old key and 11 models back).
+Removing either volume is a manual owner decision (`docker volume rm`), never done
+by the role.
+
+## Terraform hand-off
+
+What the next mission (models, aliases, virtual keys, app rights) can rely on:
+
+| Item | Value |
+|---|---|
+| LiteLLM version | `litellm_version` + `litellm_image_digest` in `defaults/main.yml`; the run asserts the container runs that digest |
+| Local endpoint | `http://127.0.0.1:4000` on the laptop (host port `litellm_host_port`; reachable on loopback even with the LAN bind) |
+| Auth | `Authorization: Bearer <master key>`; master key = vault `vault_litellm_master_key` (primary copy in `pass`). Never printed by the role |
+| Model storage | `general_settings.store_model_in_db: true`: `/model/new`, `/model/update`, `/model/delete` persist in Postgres (`litellm_pgdata_v2`), credentials encrypted with the salt key |
+| Readiness gate | `make play-litellm` succeeded, then `sudo bin/litellm-check.sh` → `RESULT=PASS` (`make litellm-check` without root: `INCOMPLETE`) |
+| Starting state | 0 models, 0 virtual keys, 0 users (`/user/list`), no provider key in the environment |
+| Not managed by Ansible | everything created through the API; a `make play-litellm` never touches it |
+
+Two sources of truth must not coexist: do not put models back in `config.yaml`.
+
+## Behaviour changes (2026-12)
+
+- The 11 models, their aliases and per-model params are gone after the rebuild,
+  so every client fails until Terraform recreates them.
+- Old virtual keys stop working (they live in the detached `litellm_pgdata`). The
+  master key is unchanged.
+- Provider keys are no longer injected into the container; a model needs its own
+  credential when created through the API.
+- `drop_params`, `num_retries` and `request_timeout` no longer apply globally.
+- Admin UI: no database admin exists in the new database and env login stays
+  disabled, so nobody can sign in to the UI until a `proxy_admin` user is created
+  through the API ([Admin UI login](#admin-ui-login)).
+
 ## Tests
 
 ```bash
 test/litellm/run-rehearsals.sh   # one line per case, exit 1 if any case fails
+test/litellm/run-check-tests.sh  # bin/litellm-check.sh: failure paths, tracing (synthetic key)
+make litellm-check               # live gateway, filtered (see Checking the state)
 ```
 
 29 control-flow cases of `bin/litellm-cutover-backup.sh` and
@@ -378,7 +544,8 @@ No Watchtower, `pull: missing`: nothing changes until the pins change.
 ## Removal
 
 Not automated. Stop and remove the containers (`docker rm -f litellm litellm-db`);
-the data stays in the volume (`litellm_pgdata` here) until the owner decides, and
+the data stays in the volume (`litellm_pgdata_v2` here, plus the detached
+`litellm_pgdata`) until the owner decides, and
 the network `litellm` can be removed once unused. Set the bind address back to
 loopback and run `make play-litellm` first if the LAN filter is installed: a
 loopback run removes the filter, unit, script, hook and chain.

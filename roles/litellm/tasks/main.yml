@@ -12,18 +12,15 @@
       - litellm_allowed_sources is sequence and litellm_allowed_sources is not string
       - litellm_allowed_sources | reject('match', '^(\d{1,3}\.){3}\d{1,3}(/\d{1,2})?$') | list | length == 0
       - not (litellm_lan_exposed | bool) or litellm_allowed_sources | length > 0
-      - litellm_model_list is sequence and litellm_model_list is not string
-      - litellm_settings is mapping
       - litellm_proxy_base_url == '' or litellm_proxy_base_url is match('^https?://')
       - litellm_disable_env_credential_login is boolean
     fail_msg: >-
-      litellm_version must be a release tag such as v1.109.1; both image digests
+      litellm_version must be a release tag such as v1.112.3; both image digests
       must be sha256:<64 hex>; litellm_db_version must start with major.minor;
       litellm_bind_address must be an IPv4 address and litellm_host_port a port;
       litellm_allowed_sources must be a list of IPv4 addresses or CIDRs, not empty
-      when the bind address is not loopback; litellm_model_list a list,
-      litellm_settings a mapping; litellm_proxy_base_url ""
-      or an http(s) URL; litellm_disable_env_credential_login a boolean.
+      when the bind address is not loopback; litellm_proxy_base_url "" or an
+      http(s) URL; litellm_disable_env_credential_login a boolean.
     quiet: true
 
 # Without a master key LiteLLM runs with NO authentication at all
@@ -37,14 +34,11 @@
       - litellm_db_password is string and litellm_db_password | length > 0
       - litellm_disable_env_credential_login or (litellm_ui_username is string and litellm_ui_username | length > 0)
       - litellm_disable_env_credential_login or (litellm_ui_password is string and litellm_ui_password | length > 0)
-      - litellm_provider_env is mapping
-      - litellm_provider_env.values() | select('string') | list | length == litellm_provider_env | length
     fail_msg: >-
       A LiteLLM secret is missing or malformed: litellm_master_key must start with
       sk-; litellm_salt_key, litellm_db_password, litellm_ui_username and
-      litellm_ui_password must be non-empty (unless litellm_disable_env_credential_login);
-      litellm_provider_env values must be
-      strings in a mapping. Fill the vault_litellm_* entries (role README → Secrets).
+      litellm_ui_password must be non-empty (unless litellm_disable_env_credential_login).
+      Fill the vault_litellm_* entries (role README → Secrets).
     quiet: true
   no_log: true
 
@@ -214,7 +208,7 @@
     docker_port_filter_host_port: "{{ litellm_host_port }}"
     docker_port_filter_container_port: "{{ litellm_container_port }}"
     docker_port_filter_allowed_sources: "{{ litellm_allowed_sources }}"
-    # The container's environment holds the master, salt and provider keys.
+    # The container's environment holds the master key, salt key and DB password.
     docker_port_filter_container_info_no_log: true
   when: litellm_lan_exposed | bool
 
@@ -232,6 +226,10 @@
     restart: "{{ litellm_config is changed or litellm_db_container is changed }}"
     restart_policy: unless-stopped
     container_default_behavior: no_defaults
+    # strict: a variable removed from env (e.g. the old provider keys, or UI_* when
+    # env login is disabled) recreates the container. The default only adds.
+    comparisons:
+      env: strict
     command: [--config, /app/config.yaml, --port, "{{ litellm_container_port }}"]
     networks:
       - name: "{{ litellm_network_name }}"
@@ -253,8 +251,7 @@
          | combine({} if litellm_disable_env_credential_login | bool
                    else {'UI_USERNAME': litellm_ui_username, 'UI_PASSWORD': litellm_ui_password})
          | combine({'PROXY_BASE_URL': litellm_proxy_base_url} if litellm_proxy_base_url | length > 0 else {})
-         | combine({'NO_DOCS': 'True', 'NO_REDOC': 'True', 'NO_OPENAPI': 'True'} if litellm_disable_api_docs | bool else {})
-         | combine(litellm_provider_env) }}
+         | combine({'NO_DOCS': 'True', 'NO_REDOC': 'True', 'NO_OPENAPI': 'True'} if litellm_disable_api_docs | bool else {}) }}
   no_log: true
 
 # The image has no health check; wait from the host on the unauthenticated
@@ -273,7 +270,7 @@
   # --check creates no container: nothing to wait for.
   when: not ansible_check_mode
 
-# /health/readiness carries no version in v1.109.1: prove the running image instead.
+# /health/readiness carries no version (v1.109.1, v1.112.3): prove the running image instead.
 - name: Read the running LiteLLM container
   community.docker.docker_container_info:
     name: "{{ litellm_container_name }}"

@@ -63,6 +63,10 @@ play-portainer:      play ## Run only the portainer role (+ its docker dependenc
 play-litellm:        play ## Run only the litellm role (+ its docker dependency)
 play-keepassxc:      play ## Run only the keepassxc role (PPA + replaces keepassxc-full)
 
+.PHONY: litellm-check
+litellm-check: ## Filtered LiteLLM check: status codes, booleans, counts only (no secret shown)
+	bin/litellm-check.sh
+
 # ——— One-shot maintenance playbooks ———
 
 .PHONY: uninstall-opera

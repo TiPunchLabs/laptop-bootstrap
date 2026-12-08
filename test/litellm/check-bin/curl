@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Test double: answers like LiteLLM; auth = header file holding the synthetic key.
+# Faults in $CASE (comma list): xfer:<path> (valid body and status, then curl exit
+# 28), type:<path>:<str|obj|null|num|list> (wrong JSON type for the route's field,
+# or for the whole readiness body), plus the named faults below.
+has() { [[ ,${CASE:-}, == *,$1,* ]]; }
+hdr='' url=''
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-H)
+		[[ $2 == @* ]] && hdr=$(cat "${2#@}")
+		shift
+		;;
+	-m | -w) shift ;;
+	http*) url=$1 ;;
+	esac
+	shift
+done
+path=/${url#*://*/}
+auth=false
+[ "$hdr" = "Authorization: Bearer $SYNTH_KEY" ] && auth=true
+rc=0
+has "xfer:$path" && rc=28
+reply() {
+	printf '%s\n%s' "$1" "$2"
+	exit "$rc"
+}
+# wrong <field>: the body with a wrong type for <field>, when a type fault is set.
+wrong() {
+	local k
+	for k in str obj null num; do
+		if has "type:$path:$k"; then
+			case $k in str) v='""' ;; obj) v='{}' ;; null) v=null ;; num) v=0 ;; esac
+			reply "{\"$1\":$v}" 200
+		fi
+	done
+}
+case $path in
+/health/readiness)
+	has "type:$path:list" && reply '["db","connected"]' 200
+	has "type:$path:null" && reply '{"status":"healthy","db":null}' 200
+	has ready_bad_json && reply 'not json' 200
+	reply '{"status":"healthy","db":"connected"}' 200
+	;;
+esac
+if [ "$auth" != true ] && ! has noauth_open; then
+	reply '{"error":{"message":"Authentication Error"}}' 401
+fi
+case $path in
+/model/info)
+	wrong data
+	has model_bad_json && reply '{' 200
+	has model_no_data && reply '{}' 200
+	reply '{"data":[]}' 200
+	;;
+/v1/models)
+	wrong data
+	reply '{"data":[]}' 200
+	;;
+/key/list)
+	wrong keys
+	has keys_missing && reply '{"total":0}' 200
+	reply '{"keys":[]}' 200
+	;;
+/user/list)
+	wrong users
+	reply '{"users":[]}' 200
+	;;
+*) reply '{}' 404 ;;
+esac
