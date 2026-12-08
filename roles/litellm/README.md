@@ -429,36 +429,52 @@ the inventory is in design §8.2.
 
 The 2026-12 rebuild leaves `litellm_pgdata` (old virtual keys, users, spend)
 detached. To go back to the previous gateway (old models, provider keys, volume
-and LiteLLM v1.109.1), revert the change but **keep the check tooling**, so the
-validation below still exists afterwards:
+and LiteLLM v1.109.1), revert the change in a **separate worktree** and keep the
+check tooling. The main checkout is never used for the revert: it may hold local
+changes (here, in `roles/litellm/tasks/main.yml`) on which `git revert` stops.
 
-```bash
-git switch main && git pull --ff-only --autostash
-git switch -c revert/litellm-bare-gateway
-git revert --no-commit -m 1 <merge commit of the blank-gateway PR>
-git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile
-git commit -m "revert(litellm): back to the previous gateway, keep litellm-check"
-git push -u origin revert/litellm-bare-gateway    # PR, merge (owner)
-```
+1. Revert, in a separate worktree from `origin/main` (owner):
 
-The revert brings back `litellm_model_list`, `litellm_settings`,
-`litellm_provider_env`, `litellm_db_volume_name: litellm_pgdata` and the v1.109.1
-pin (the three provider vault entries are still there); `git restore` keeps
-`bin/litellm-check.sh` and the `litellm-check` target of the current `main`. Then:
+   ```bash
+   cd ~/Workspace/02-infrastructure/local/laptop-bootstrap
+   git fetch origin
+   git worktree add -b revert/litellm-bare-gateway ../laptop-bootstrap-rollback origin/main
+   cd ../laptop-bootstrap-rollback
+   uv sync --frozen --python 3.12          # the shared pre-commit hooks run .venv/bin tools
+   git revert --no-commit -m 1 <merge commit of the blank-gateway PR>
+   git restore --source=HEAD --staged --worktree -- bin/litellm-check.sh Makefile
+   git commit -m "revert(litellm): back to the previous gateway, keep litellm-check"
+   git push -u origin revert/litellm-bare-gateway
+   ```
 
-```bash
-make play-litellm                  # litellm-db recreated on litellm_pgdata (preflights:
-                                   # no other container on it, Postgres major 16)
-bin/litellm-check.sh --rollback    # expects store_model_in_db=false and provider keys
-                                   # present; db_volume=litellm_pgdata, old key count
-```
+   Open the PR from that branch and merge it. The revert brings back
+   `litellm_model_list`, `litellm_settings`, `litellm_provider_env`,
+   `litellm_db_volume_name: litellm_pgdata` and the v1.109.1 pin (the three provider
+   vault entries are still there); `git restore` keeps `bin/litellm-check.sh` and the
+   `litellm-check` target.
 
-`RESULT=PASS` (or `INCOMPLETE` without root for the filter chain) confirms the old
-gateway. `litellm_pgdata_v2` is then detached in turn and kept. This exact sequence
-was rehearsed (mission 2026-12-08, cycle 1): git steps in a scratch clone, the
-resulting tree played on the smoke VM, `--rollback` check PASS with the old key and
-the 11 models back. Removing either volume is a manual owner decision
-(`docker volume rm`), never done by the role.
+2. Bring the main checkout up to date, apply and check (owner):
+
+   ```bash
+   cd ~/Workspace/02-infrastructure/local/laptop-bootstrap
+   git switch main
+   git pull --ff-only --autostash          # local changes set aside and reapplied
+   make play-litellm                       # litellm-db recreated on litellm_pgdata
+   sudo bin/litellm-check.sh --rollback    # store_model_in_db=false, provider keys present
+   git worktree remove ../laptop-bootstrap-rollback
+   ```
+
+`--rollback` expects the previous configuration; `RESULT=PASS` with
+`db_volume=litellm_pgdata` and the old model and key counts confirms it. The
+preflights check that no other container uses `litellm_pgdata` and that its
+Postgres major is 16. `litellm_pgdata_v2` is then detached in turn and kept.
+
+These commands were rehearsed as written (mission 2026-12-08, correction cycle 2):
+in a scratch clone holding the owner's two local changes, with the repository's
+pre-commit hooks installed; the tree of the updated main checkout was then played
+on the smoke VM and `--rollback` gave `RESULT=PASS` (old key and 11 models back).
+Removing either volume is a manual owner decision (`docker volume rm`), never done
+by the role.
 
 ## Terraform hand-off
 

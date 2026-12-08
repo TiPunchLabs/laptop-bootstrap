@@ -45,23 +45,36 @@ want() { # want <name> <value> <expected regex>
 }
 
 # get <path> [auth]: sets CODE and BODY. Body stays in memory, never printed.
+# A failed transfer (curl exit status != 0) gives CODE=000 and an empty body,
+# whatever curl wrote before failing.
 get() {
-	local resp
+	local resp rc
 	if [ "${2:-}" = auth ]; then
 		resp=$(curl -sS -m 10 -w '\n%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$MK") "$URL$1" 2>/dev/null)
 	else
 		resp=$(curl -sS -m 10 -w '\n%{http_code}' "$URL$1" 2>/dev/null)
 	fi
+	rc=$?
 	CODE=${resp##*$'\n'}
 	BODY=${resp%$'\n'*}
-	[[ $CODE =~ ^[0-9]{3}$ ]] || CODE=000
+	if [ "$rc" -ne 0 ] || ! [[ $CODE =~ ^[0-9]{3}$ ]]; then
+		CODE=000
+		BODY=
+	fi
 }
 
-# jval <python expression on d>: prints its result, or parse_error.
+# jval <python expression on d>: prints its result, or parse_error. The body must
+# be a JSON object; n(x) is the length of x when x is a list, an error otherwise
+# (a string, object or null is a schema error, never a count of 0).
 jval() {
 	python3 -I -c "import json,sys
+def n(x):
+    if not isinstance(x, list): raise TypeError
+    return len(x)
 try:
-    d=json.loads(sys.stdin.read()); print($1)
+    d=json.loads(sys.stdin.read())
+    if not isinstance(d, dict): raise TypeError
+    print($1)
 except Exception:
     print('parse_error')" <<<"$BODY" 2>/dev/null || echo parse_error
 }
@@ -91,16 +104,16 @@ get /model/info
 want model_info_noauth_http "$CODE" '401|403'
 get /model/info auth
 want model_info_auth_http "$CODE" 200
-want model_info_count "$(jval "len(d['data'])")" '[0-9]+'
+want model_info_count "$(jval "n(d['data'])")" '[0-9]+'
 get /v1/models auth
 want v1_models_auth_http "$CODE" 200
-want v1_models_count "$(jval "len(d['data'])")" '[0-9]+'
+want v1_models_count "$(jval "n(d['data'])")" '[0-9]+'
 get /key/list auth
 want key_list_auth_http "$CODE" 200
-want key_list_count "$(jval "len(d['keys'])")" '[0-9]+'
+want key_list_count "$(jval "n(d['keys'])")" '[0-9]+'
 get /user/list auth
 want user_list_auth_http "$CODE" 200
-want user_list_count "$(jval "len(d['users'])")" '[0-9]+'
+want user_list_count "$(jval "n(d['users'])")" '[0-9]+'
 MK=
 unset MK BODY
 

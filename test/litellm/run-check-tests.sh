@@ -77,6 +77,20 @@ run db_ports_fail "" 1 '^db_published_ports=error$'
 run binds_fail "" 1 '^app_lan_exposed=error$'
 run fw_inactive "" 1 '^firewall_unit=inactive$'
 run store_off,providers --rollback 0 '^RESULT=PASS$'
+# Transfer failures: valid body and status, curl exit 28 -> never accepted.
+run xfer:/health/readiness "" 1 '^readiness_http=000$'
+run xfer:/model/info "" 1 '^model_info_noauth_http=000$'
+run xfer:/v1/models "" 1 '^v1_models_auth_http=000$'
+run xfer:/key/list "" 1 '^key_list_auth_http=000$'
+run xfer:/user/list "" 1 '^user_list_auth_http=000$'
+# Wrong JSON types: a schema error, never a count of 0.
+for r in model_info:/model/info v1_models:/v1/models key_list:/key/list user_list:/user/list; do
+	for k in str obj null num; do
+		run "type:${r#*:}:$k" "" 1 "^${r%%:*}_count=parse_error$"
+	done
+done
+run type:/health/readiness:list "" 1 '^readiness_db_connected=parse_error$'
+run type:/health/readiness:null "" 1 '^readiness_db_connected=false$'
 run "" --rollback 1 '^store_model_in_db=true$'
 
 # Control: the same key read, traced without the script's guard, does leak, so
