@@ -373,14 +373,157 @@ removed. Emergency: `docker stop litellm`.
 
 On the blank database of the 2026-12 rebuild no `proxy_admin` user exists. With
 `litellm_disable_env_credential_login: true` (this laptop) the UI therefore has no
-working sign-in until one is created through the API with the master key (Terraform
-mission, or `/user/new` with `user_role: proxy_admin`). The API is never affected.
+working sign-in until one is created through the API with the master key: see
+[Restore the admin on a blank database (invitation)](#restore-the-admin-on-a-blank-database-invitation).
+The API is never affected.
 Temporary alternative: set the variable to `false` for env login (step 2 below in
 reverse), then back. Measured on v1.112.3 (smoke VM, mission 2026-12-08): the fresh
 database has 0 users; env sign-in (`POST /login`) answers 401 while disabled and 303
 (signed in) once enabled; that first env sign-in creates a `proxy_admin` user row;
 setting the variable back removes `UI_*` from the container and sign-in answers 401
 again.
+
+#### Restore the admin on a blank database (invitation)
+
+Used on this laptop on 2026-12-08 (v1.112.3, mission 2026-12-08-litellm-admin-user)
+with env login disabled. Run on the laptop, by someone in the `docker` group. The
+master key is read from the running container into a variable and passed to curl
+through a file descriptor, never on a command line. No command prints the key, a
+token or the invitation id, except the last one, which prints the link the owner
+opens.
+
+Why it takes a temporary key: `/invitation/new` stores its creator in
+`LiteLLM_InvitationLink.created_by`, a foreign key to the user table. Called with
+the master key, the creator is `default_user_id` (`LITELLM_PROXY_ADMIN_NAME`), a row
+that only an env UI sign-in creates. On a blank database the call therefore answers
+400 `User id does not exist in 'LiteLLM_UserTable'`
+(`LiteLLM_InvitationLink_created_by_fkey`), although the invited user exists. The
+invitation is created with a short-lived key owned by the new admin instead, so the
+creator is the admin itself, and that key is deleted right after.
+
+> ⚠️ **Warning**: that temporary key carries the admin's rights. In LiteLLM a key
+> with `"models": []` may call **all** models, and `"max_budget": 0` limits spend,
+> not model access. The block therefore requires the gateway to have **no model**
+> (`/model/info` count 0, the blank database case) and stops otherwise. It deletes
+> the key as soon as the invitation exists and checks that the key count is back to
+> its starting value. The 10-minute expiry is only the fallback if deletion fails.
+
+The block runs in a subshell: paste it whole, and a failure ends the subshell, not
+your terminal. Every request checks the transfer, the HTTP status and the JSON (field
+present, of the right type, not null) before the next step. The master key, the
+temporary key and the request bodies go to curl and Python through file descriptors
+and stdin, never as command arguments. The temporary key gets a unique alias per run
+and is marked pending before `/key/generate`: on any exit, even when that call's
+answer is lost or malformed, the block deletes the key (by value, or by alias when
+the value is unknown). Deletion counts as confirmed only when the delete answer is
+valid, no key has the alias any more and the key count is back to its start value.
+The link is printed only after that, and after the role check. If a previous attempt
+stopped after step 1, set `ADMIN` to the `user_id` it printed: step 1 is skipped (the
+e-mail is already taken).
+
+```bash
+(
+set +x; set -uo pipefail; umask 077
+EMAIL='<owner e-mail>'
+ADMIN=''   # empty: create the user; a user_id: reuse it after a failed run
+U=http://127.0.0.1:4000 ALIAS="tmp-admin-invite-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM"
+TK='' INV='' PENDING=''
+stop() { echo "STOP: $*" >&2; exit 1; }
+api() { # api <bearer> <method> <path> [json]: body in $BODY, status in $CODE; 1 on transfer error
+  local r
+  r=$(curl -sS -m 15 -w '\n%{http_code}' -X "$2" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$1") -H 'Content-Type: application/json' \
+        ${4:+--data-binary @-} "$U$3" <<<"${4:-}") || { CODE=000; BODY=; return 1; }
+  CODE=${r##*$'\n'}; BODY=${r%$'\n'*}
+}
+# Strict JSON reads of $BODY: a missing field, null or wrong type fails (exit 1, nothing printed).
+js() { python3 -I -c "import json,sys
+d=json.load(sys.stdin); v=$1
+if not isinstance(v, str) or not v: sys.exit(1)
+print(v)" <<<"$BODY" 2>/dev/null; }                    # non-empty string
+jn() { python3 -I -c "import json,sys
+d=json.load(sys.stdin); v=$1
+if not isinstance(v, list): sys.exit(1)
+print(len(v))" <<<"$BODY" 2>/dev/null; }                # length of a list
+ok() { [ "$CODE" = 200 ] || stop "$1: HTTP $CODE"; }   # call right after api
+key_count() { api "$MK" GET "/key/list${1:-}" && [ "$CODE" = 200 ] && jn "d['keys']"; }
+cleanup() { # delete the temporary key; confirmed only by a valid answer, alias gone, count back
+  [ -n "$PENDING" ] || return 0
+  local i body
+  for i in 1 2 3; do
+    if [ -n "$TK" ]; then   # key known: delete it, the answer must list one deleted key
+      body=$(python3 -I -c 'import json,sys; print(json.dumps({"keys": [sys.stdin.read().strip()]}))' <<<"$TK")
+      api "$MK" POST /key/delete "$body" && [ "$CODE" = 200 ] && [ "$(jn "d['deleted_keys']")" = 1 ] \
+        && [ "$(key_count "?key_alias=$ALIAS")" = 0 ] && [ "$(key_count)" = "$KEYS0" ] \
+        && { TK=; PENDING=; echo "key_delete=200 keys_back_to=$KEYS0"; return 0; }
+    else                    # /key/generate outcome unknown: delete by alias, then the alias must be gone
+      api "$MK" POST /key/delete "{\"key_aliases\":[\"$ALIAS\"]}"
+      [ "$(key_count "?key_alias=$ALIAS")" = 0 ] && [ "$(key_count)" = "$KEYS0" ] \
+        && { PENDING=; echo "no temporary key left (alias $ALIAS)" >&2; return 0; }
+    fi
+    sleep 2
+  done
+  echo "STOP: deletion of temporary key '$ALIAS' NOT confirmed; it expires by itself 10 min after creation." >&2
+  echo "Check and delete it with the master key: GET /key/list?key_alias=$ALIAS, POST /key/delete {\"key_aliases\": [\"$ALIAS\"]}. No link printed." >&2
+  return 1
+}
+trap 'cleanup >/dev/null || :' EXIT   # failure paths: still delete the key
+
+MK=$(docker exec litellm printenv LITELLM_MASTER_KEY) && [ -n "$MK" ] || stop "master key not read"
+api "$MK" GET /model/info || stop "/model/info: transfer"; ok /model/info
+[ "$(jn "d['data']")" = 0 ] || stop "models exist (or bad answer): a models [] key would reach them all"
+KEYS0=$(key_count) && [[ $KEYS0 =~ ^[0-9]+$ ]] || stop "/key/list: no count"
+
+# 1. The admin user, without the key /user/new creates by default.
+if [ -z "$ADMIN" ]; then
+  body=$(python3 -I -c 'import json,sys; print(json.dumps({"user_email": sys.stdin.read().strip(),
+    "user_role": "proxy_admin", "auto_create_key": False, "send_invite_email": False}))' <<<"$EMAIL")
+  api "$MK" POST /user/new "$body" || stop "/user/new: transfer"; ok /user/new
+  ADMIN=$(js "d['user_id']") || stop "/user/new: no user_id"
+fi
+echo "user_id=$ADMIN"
+
+# 2. Temporary key owned by that user, unique alias: no budget, 10-minute fallback expiry,
+#    deleted in step 4. PENDING first: whatever /key/generate answers, the exit cleans up.
+PENDING=1
+api "$MK" POST /key/generate "{\"user_id\":\"$ADMIN\",\"models\":[],\"max_budget\":0,\"duration\":\"10m\",\"key_alias\":\"$ALIAS\"}" \
+  || stop "/key/generate: transfer"; ok /key/generate
+TK=$(js "d['key']") || stop "/key/generate: no key in the answer"
+
+# 3. The invitation, created by the admin itself (valid 7 days, single use).
+api "$TK" POST /invitation/new "{\"user_id\":\"$ADMIN\"}" || stop "/invitation/new: transfer"
+ok /invitation/new
+INV=$(js "d['id']") || stop "/invitation/new: no id"
+
+# 4. Delete the temporary key (confirmed), then check the role.
+cleanup || { trap - EXIT; exit 1; }
+api "$MK" GET "/user/info?user_id=$ADMIN" || stop "/user/info: transfer"; ok /user/info
+[ "$(js "d['user_info']['user_role']")" = proxy_admin ] || stop "role is not proxy_admin"
+[ "$(jn "d.get('keys') or []")" = 0 ] || stop "the admin still owns a key"
+echo "role=proxy_admin admin_keys=0"
+MK=
+
+# 5. The link for the owner (the only secret printed: it lets its holder set the password).
+echo "$U/ui/onboarding?invitation_id=$INV"
+)
+```
+
+Expected: `user_id=…`, `key_delete=200 keys_back_to=<starting count>`,
+`role=proxy_admin admin_keys=0`, then the link, exit 0. Any `STOP:` line exits
+non-zero without a link. `no temporary key left` after a STOP means the pending key
+was deleted by alias, or was never created. `deletion … NOT confirmed` means the
+key may still exist: check and delete it by alias with the commands printed (it
+also expires 10 minutes after creation), then rerun with `ADMIN` set. Then:
+
+- The owner opens the link, sets a password (LiteLLM checks its policy), and signs
+  in with the e-mail as user name. The link stops working once used or after 7 days;
+  a new one is made by running the block again with `ADMIN` set to the same `user_id`.
+- Role check, as for an invite from the UI (step 1 below): Internal Users must show
+  `proxy_admin`, not `internal_user_viewer` (seen on 2026-11-30 with the UI invite).
+  Fix with `/user/update` as in step 1. The admin pages (Models, Keys, Internal
+  Users, Settings) must be available after sign-in.
+- `make litellm-check`: `user_list_count=1`, `key_list_count=0`, models unchanged,
+  `RESULT=PASS`. `litellm_disable_env_credential_login` stays `true`.
 
 By default the UI accepts the shared environment credentials
 (`UI_USERNAME`/`UI_PASSWORD` from the vault). LiteLLM flags this as Critical in
