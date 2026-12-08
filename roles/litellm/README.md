@@ -373,14 +373,86 @@ removed. Emergency: `docker stop litellm`.
 
 On the blank database of the 2026-12 rebuild no `proxy_admin` user exists. With
 `litellm_disable_env_credential_login: true` (this laptop) the UI therefore has no
-working sign-in until one is created through the API with the master key (Terraform
-mission, or `/user/new` with `user_role: proxy_admin`). The API is never affected.
+working sign-in until one is created through the API with the master key: see
+[Restore the admin on a blank database (invitation)](#restore-the-admin-on-a-blank-database-invitation).
+The API is never affected.
 Temporary alternative: set the variable to `false` for env login (step 2 below in
 reverse), then back. Measured on v1.112.3 (smoke VM, mission 2026-12-08): the fresh
 database has 0 users; env sign-in (`POST /login`) answers 401 while disabled and 303
 (signed in) once enabled; that first env sign-in creates a `proxy_admin` user row;
 setting the variable back removes `UI_*` from the container and sign-in answers 401
 again.
+
+#### Restore the admin on a blank database (invitation)
+
+Used on this laptop on 2026-12-08 (v1.112.3, mission 2026-12-08-litellm-admin-user)
+with env login disabled. Run on the laptop, by someone in the `docker` group. The
+master key is read from the running container into a variable and passed to curl
+through a file descriptor, never on a command line. No command prints the key, a
+token or the invitation id, except the last one, which prints the link the owner
+opens.
+
+Why it takes a temporary key: `/invitation/new` stores its creator in
+`LiteLLM_InvitationLink.created_by`, a foreign key to the user table. Called with
+the master key, the creator is `default_user_id` (`LITELLM_PROXY_ADMIN_NAME`), a row
+that only an env UI sign-in creates. On a blank database the call therefore answers
+400 `User id does not exist in 'LiteLLM_UserTable'`
+(`LiteLLM_InvitationLink_created_by_fkey`), although the invited user exists. The
+invitation is created with a short-lived key owned by the new admin instead, so the
+creator is the admin itself, and that key is deleted right after.
+
+```bash
+set +x; umask 077
+EMAIL='<owner e-mail>'
+MK=$(docker exec litellm printenv LITELLM_MASTER_KEY)
+api() { # api <bearer> <method> <path> [json]: response body in $BODY, status in $CODE
+  local r
+  r=$(curl -sS -m 15 -w '\n%{http_code}' -X "$2" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$1") -H 'Content-Type: application/json' \
+        ${4:+--data-binary @-} "http://127.0.0.1:4000$3" <<<"${4:-}")
+  CODE=${r##*$'\n'}; BODY=${r%$'\n'*}
+}
+jq_() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)" <<<"$BODY"; }
+
+# 1. The admin user, without the key /user/new creates by default.
+api "$MK" POST /user/new "$(python3 -I -c 'import json,sys; print(json.dumps({"user_email": sys.argv[1],
+  "user_role": "proxy_admin", "auto_create_key": False, "send_invite_email": False}))' "$EMAIL")"
+echo "user_new=$CODE"; ADMIN=$(jq_ "d['user_id']"); echo "user_id=$ADMIN"
+
+# 2. Temporary key owned by that user: no budget, expires by itself after 10 minutes.
+api "$MK" POST /key/generate "{\"user_id\":\"$ADMIN\",\"models\":[],\"max_budget\":0,\"duration\":\"10m\",\"key_alias\":\"tmp-admin-invite\"}"
+echo "key_generate=$CODE"; TK=$(jq_ "d['key']")
+
+# 3. The invitation, created by the admin itself (valid 7 days, single use).
+api "$TK" POST /invitation/new "{\"user_id\":\"$ADMIN\"}"
+echo "invitation_new=$CODE"; INV=$(jq_ "d['id']")
+
+# 4. Delete the temporary key, then check the role.
+api "$MK" POST /key/delete "$(python3 -I -c 'import json,sys; print(json.dumps({"keys": [sys.argv[1]]}))' "$TK")"
+echo "key_delete=$CODE"; TK=
+api "$MK" GET "/user/info?user_id=$ADMIN"
+echo "user_info=$CODE role=$(jq_ "d['user_info']['user_role']") keys=$(jq_ "len(d.get('keys') or [])")"
+MK=; unset MK BODY
+
+# 5. The link for the owner (the only secret printed: it lets its holder set the password).
+echo "http://127.0.0.1:4000/ui/onboarding?invitation_id=$INV"; INV=
+```
+
+Expected: `user_new=200`, `key_generate=200`, `invitation_new=200`, `key_delete=200`,
+`role=proxy_admin`, `keys=0`. Any other status: stop; if the key was created, delete
+it (step 4) or let it expire. If `/user/new` answered 200 but a later step failed, do
+not run step 1 again (the e-mail is now taken): reuse the `user_id` from
+`/user/list`. Then:
+
+- The owner opens the link, sets a password (LiteLLM checks its policy), and signs
+  in with the e-mail as user name. The link stops working once used or after 7 days;
+  a new one is made with steps 2 to 5.
+- Role check, as for an invite from the UI (step 1 below): Internal Users must show
+  `proxy_admin`, not `internal_user_viewer` (seen on 2026-11-30 with the UI invite).
+  Fix with `/user/update` as in step 1. The admin pages (Models, Keys, Internal
+  Users, Settings) must be available after sign-in.
+- `make litellm-check`: `user_list_count=1`, `key_list_count=0`, models unchanged,
+  `RESULT=PASS`. `litellm_disable_env_credential_login` stays `true`.
 
 By default the UI accepts the shared environment credentials
 (`UI_USERNAME`/`UI_PASSWORD` from the vault). LiteLLM flags this as Critical in
