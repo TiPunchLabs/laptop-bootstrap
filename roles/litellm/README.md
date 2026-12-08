@@ -52,11 +52,11 @@ general_settings:
 ```
 
 `store_model_in_db: true` is the switch that makes `/model/new` (and the other model
-write routes) persist models in Postgres; without it v1.109.1 answers 500 ("Set
-STORE_MODEL_IN_DB=True"). Source in the pinned image:
-`litellm/proxy/proxy_server.py:7195` reads `general_settings.store_model_in_db`,
-`litellm/proxy/management_endpoints/model_management_endpoints.py:2907,2966` gate
-`/model/new` on it. Credentials of DB-stored models are encrypted with
+write routes) persist models in Postgres; without it LiteLLM answers 500 ("Set
+STORE_MODEL_IN_DB=True"). Source in the pinned v1.112.3 image:
+`litellm/proxy/proxy_server.py:7299` reads `general_settings.store_model_in_db`,
+`litellm/proxy/management_endpoints/model_management_endpoints.py:3120,3179` gate
+`/model/new` on it (v1.109.1: lines 7195 and 2907, 2966). Credentials of DB-stored models are encrypted with
 `LITELLM_SALT_KEY`.
 
 Global settings of the previous config, and where they went:
@@ -83,8 +83,8 @@ Global settings of the previous config, and where they went:
 | Variable | Default | Description |
 |---|---|---|
 | `litellm_image` | `ghcr.io/berriai/litellm` | LiteLLM image, without tag |
-| `litellm_version` | `v1.109.1` | Release tag (`vX.Y.Z`), kept for asserts and docs |
-| `litellm_image_digest` | `sha256:1117...` (see defaults) | Digest actually pulled and run. Must be `sha256:<64 hex>` |
+| `litellm_version` | `v1.112.3` | Release tag (`vX.Y.Z`), kept for asserts and docs |
+| `litellm_image_digest` | `sha256:316c...` (see defaults) | Digest actually pulled and run. Must be `sha256:<64 hex>` |
 | `litellm_db_image` | `postgres` | Postgres image, without tag |
 | `litellm_db_version` | `16.16-alpine3.24` | Postgres tag. Its major must match the data directory |
 | `litellm_db_image_digest` | `sha256:81e7...` (see defaults) | Postgres digest actually run |
@@ -230,7 +230,7 @@ docker inspect litellm --format '{{.HostConfig.RestartPolicy.Name}} {{.Config.Im
 make play-litellm                                  # second run: changed=0
 ```
 
-`/health/readiness` carries no version in `v1.109.1`, so the role proves the version
+`/health/readiness` carries no version (`v1.109.1`, `v1.112.3`), so the role proves the version
 by comparing the running container's image id with the pinned image.
 
 ## Cutover from the /opt/litellm compose stack
