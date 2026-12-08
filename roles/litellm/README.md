@@ -409,19 +409,25 @@ creator is the admin itself, and that key is deleted right after.
 > its starting value. The 10-minute expiry is only the fallback if deletion fails.
 
 The block runs in a subshell: paste it whole, and a failure ends the subshell, not
-your terminal. Every request checks the transfer, the HTTP status and the JSON before
-the next step. The master key, the temporary key and the request bodies go to curl
-and Python through file descriptors and stdin, never as command arguments. The link
-is printed only after the key is deleted and the role is checked. If a previous
-attempt stopped after step 1, set `ADMIN` to the `user_id` it printed: step 1 is
-skipped (the e-mail is already taken).
+your terminal. Every request checks the transfer, the HTTP status and the JSON (field
+present, of the right type, not null) before the next step. The master key, the
+temporary key and the request bodies go to curl and Python through file descriptors
+and stdin, never as command arguments. The temporary key gets a unique alias per run
+and is marked pending before `/key/generate`: on any exit, even when that call's
+answer is lost or malformed, the block deletes the key (by value, or by alias when
+the value is unknown). Deletion counts as confirmed only when the delete answer is
+valid, no key has the alias any more and the key count is back to its start value.
+The link is printed only after that, and after the role check. If a previous attempt
+stopped after step 1, set `ADMIN` to the `user_id` it printed: step 1 is skipped (the
+e-mail is already taken).
 
 ```bash
 (
 set +x; set -uo pipefail; umask 077
 EMAIL='<owner e-mail>'
 ADMIN=''   # empty: create the user; a user_id: reuse it after a failed run
-U=http://127.0.0.1:4000 ALIAS=tmp-admin-invite TK='' INV=''
+U=http://127.0.0.1:4000 ALIAS="tmp-admin-invite-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM"
+TK='' INV='' PENDING=''
 stop() { echo "STOP: $*" >&2; exit 1; }
 api() { # api <bearer> <method> <path> [json]: body in $BODY, status in $CODE; 1 on transfer error
   local r
@@ -430,28 +436,42 @@ api() { # api <bearer> <method> <path> [json]: body in $BODY, status in $CODE; 1
         ${4:+--data-binary @-} "$U$3" <<<"${4:-}") || { CODE=000; BODY=; return 1; }
   CODE=${r##*$'\n'}; BODY=${r%$'\n'*}
 }
-jv() { python3 -I -c "import json,sys; d=json.load(sys.stdin); print($1)" <<<"$BODY" 2>/dev/null; }
+# Strict JSON reads of $BODY: a missing field, null or wrong type fails (exit 1, nothing printed).
+js() { python3 -I -c "import json,sys
+d=json.load(sys.stdin); v=$1
+if not isinstance(v, str) or not v: sys.exit(1)
+print(v)" <<<"$BODY" 2>/dev/null; }                    # non-empty string
+jn() { python3 -I -c "import json,sys
+d=json.load(sys.stdin); v=$1
+if not isinstance(v, list): sys.exit(1)
+print(len(v))" <<<"$BODY" 2>/dev/null; }                # length of a list
 ok() { [ "$CODE" = 200 ] || stop "$1: HTTP $CODE"; }   # call right after api
-key_count() { api "$MK" GET /key/list && [ "$CODE" = 200 ] && jv "len(d['keys'])"; }
-cleanup() { # delete the temporary key, keep it in memory until the count is back
-  [ -n "$TK" ] || return 0
+key_count() { api "$MK" GET "/key/list${1:-}" && [ "$CODE" = 200 ] && jn "d['keys']"; }
+cleanup() { # delete the temporary key; confirmed only by a valid answer, alias gone, count back
+  [ -n "$PENDING" ] || return 0
   local i body
-  body=$(python3 -I -c 'import json,sys; print(json.dumps({"keys": [sys.stdin.read().strip()]}))' <<<"$TK")
   for i in 1 2 3; do
-    if api "$MK" POST /key/delete "$body" && [ "$CODE" = 200 ] && [ "$(key_count)" = "$KEYS0" ]; then
-      TK=; echo "key_delete=200 keys_back_to=$KEYS0"; return 0
+    if [ -n "$TK" ]; then   # key known: delete it, the answer must list one deleted key
+      body=$(python3 -I -c 'import json,sys; print(json.dumps({"keys": [sys.stdin.read().strip()]}))' <<<"$TK")
+      api "$MK" POST /key/delete "$body" && [ "$CODE" = 200 ] && [ "$(jn "d['deleted_keys']")" = 1 ] \
+        && [ "$(key_count "?key_alias=$ALIAS")" = 0 ] && [ "$(key_count)" = "$KEYS0" ] \
+        && { TK=; PENDING=; echo "key_delete=200 keys_back_to=$KEYS0"; return 0; }
+    else                    # /key/generate outcome unknown: delete by alias, then the alias must be gone
+      api "$MK" POST /key/delete "{\"key_aliases\":[\"$ALIAS\"]}"
+      [ "$(key_count "?key_alias=$ALIAS")" = 0 ] && [ "$(key_count)" = "$KEYS0" ] \
+        && { PENDING=; echo "no temporary key left (alias $ALIAS)" >&2; return 0; }
     fi
     sleep 2
   done
-  echo "STOP: temporary key '$ALIAS' NOT deleted (last HTTP $CODE); it expires by itself 10 min after creation." >&2
-  echo "Delete it with the master key: POST /key/delete {\"key_aliases\": [\"$ALIAS\"]}. No link printed." >&2
+  echo "STOP: deletion of temporary key '$ALIAS' NOT confirmed; it expires by itself 10 min after creation." >&2
+  echo "Check and delete it with the master key: GET /key/list?key_alias=$ALIAS, POST /key/delete {\"key_aliases\": [\"$ALIAS\"]}. No link printed." >&2
   return 1
 }
 trap 'cleanup >/dev/null || :' EXIT   # failure paths: still delete the key
 
 MK=$(docker exec litellm printenv LITELLM_MASTER_KEY) && [ -n "$MK" ] || stop "master key not read"
 api "$MK" GET /model/info || stop "/model/info: transfer"; ok /model/info
-[ "$(jv "len(d['data'])")" = 0 ] || stop "models exist: a models [] key would reach them all"
+[ "$(jn "d['data']")" = 0 ] || stop "models exist (or bad answer): a models [] key would reach them all"
 KEYS0=$(key_count) && [[ $KEYS0 =~ ^[0-9]+$ ]] || stop "/key/list: no count"
 
 # 1. The admin user, without the key /user/new creates by default.
@@ -459,25 +479,27 @@ if [ -z "$ADMIN" ]; then
   body=$(python3 -I -c 'import json,sys; print(json.dumps({"user_email": sys.stdin.read().strip(),
     "user_role": "proxy_admin", "auto_create_key": False, "send_invite_email": False}))' <<<"$EMAIL")
   api "$MK" POST /user/new "$body" || stop "/user/new: transfer"; ok /user/new
-  ADMIN=$(jv "d['user_id']") && [ -n "$ADMIN" ] || stop "/user/new: no user_id"
+  ADMIN=$(js "d['user_id']") || stop "/user/new: no user_id"
 fi
 echo "user_id=$ADMIN"
 
-# 2. Temporary key owned by that user: no budget, 10-minute fallback expiry, deleted in step 4.
+# 2. Temporary key owned by that user, unique alias: no budget, 10-minute fallback expiry,
+#    deleted in step 4. PENDING first: whatever /key/generate answers, the exit cleans up.
+PENDING=1
 api "$MK" POST /key/generate "{\"user_id\":\"$ADMIN\",\"models\":[],\"max_budget\":0,\"duration\":\"10m\",\"key_alias\":\"$ALIAS\"}" \
   || stop "/key/generate: transfer"; ok /key/generate
-TK=$(jv "d['key']") && [ -n "$TK" ] || stop "/key/generate: no key"
+TK=$(js "d['key']") || stop "/key/generate: no key in the answer"
 
 # 3. The invitation, created by the admin itself (valid 7 days, single use).
 api "$TK" POST /invitation/new "{\"user_id\":\"$ADMIN\"}" || stop "/invitation/new: transfer"
 ok /invitation/new
-INV=$(jv "d['id']") && [ -n "$INV" ] || stop "/invitation/new: no id"
+INV=$(js "d['id']") || stop "/invitation/new: no id"
 
-# 4. Delete the temporary key (count back to its start), then check the role.
+# 4. Delete the temporary key (confirmed), then check the role.
 cleanup || { trap - EXIT; exit 1; }
 api "$MK" GET "/user/info?user_id=$ADMIN" || stop "/user/info: transfer"; ok /user/info
-[ "$(jv "d['user_info']['user_role']")" = proxy_admin ] || stop "role is not proxy_admin"
-[ "$(jv "len(d.get('keys') or [])")" = 0 ] || stop "the admin still owns a key"
+[ "$(js "d['user_info']['user_role']")" = proxy_admin ] || stop "role is not proxy_admin"
+[ "$(jn "d.get('keys') or []")" = 0 ] || stop "the admin still owns a key"
 echo "role=proxy_admin admin_keys=0"
 MK=
 
@@ -488,8 +510,10 @@ echo "$U/ui/onboarding?invitation_id=$INV"
 
 Expected: `user_id=…`, `key_delete=200 keys_back_to=<starting count>`,
 `role=proxy_admin admin_keys=0`, then the link, exit 0. Any `STOP:` line exits
-non-zero without a link. If it says the temporary key was not deleted, delete it by
-alias as printed (or let it expire), then rerun with `ADMIN` set. Then:
+non-zero without a link. `no temporary key left` after a STOP means the pending key
+was deleted by alias, or was never created. `deletion … NOT confirmed` means the
+key may still exist: check and delete it by alias with the commands printed (it
+also expires 10 minutes after creation), then rerun with `ADMIN` set. Then:
 
 - The owner opens the link, sets a password (LiteLLM checks its policy), and signs
   in with the e-mail as user name. The link stops working once used or after 7 days;

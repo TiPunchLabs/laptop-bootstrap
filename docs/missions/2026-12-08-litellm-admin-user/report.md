@@ -68,9 +68,28 @@ Evidence directory, outside git: `~/.local/share/laptop-bootstrap-agent/2026-12-
 ## Correction cycle 1 (review-1 on a03b04e: CHANGES_REQUESTED)
 
 - F1 [major], key in Python argv: fixed in `roles/litellm/README.md`. All request bodies, including the delete body with the key, are built from stdin; bearer headers go through a file descriptor. Stub runs: 0 execve matches for any secret.
-- F2 [major], no fail-stop: fixed. The block runs in a subshell, and every request checks the transfer, the HTTP status and the JSON. It keeps the key until `/key/delete` answers 200 and `/key/list` is back to the starting count (3 attempts). An EXIT trap deletes the key on every failure path. If deletion fails, the block prints the alias fallback (`POST /key/delete {"key_aliases": ["tmp-admin-invite"]}`, which v1.112.3 `KeyRequest` accepts; aliases are unique) and exits 1 without a link. The link is printed only after deletion and the role check. Stub `delete500` and `invfail` runs confirm it.
+- F2 [major], no fail-stop: fixed in part (see cycle 2). The block runs in a subshell, and every request checks the transfer, the HTTP status and the JSON. It keeps the key until `/key/delete` answers 200 and `/key/list` is back to the starting count (3 attempts). An EXIT trap deletes the key on the failure paths after `/key/generate` returned a key. Correction (cycle 2): an earlier version of this line said "on every failure path". That was too broad: when `/key/generate` created the key but its answer was lost or malformed, the cycle-1 block left the key in place without a warning (review-2 F4). If deletion fails, the block prints the alias fallback (`POST /key/delete {"key_aliases": ["tmp-admin-invite"]}`, which v1.112.3 `KeyRequest` accepts; aliases are unique) and exits 1 without a link. The link is printed only after deletion and the role check. Stub `delete500` and `invfail` runs confirm it.
 - F3 [minor], scope of `models: []`: fixed with a warning next to the command. The block refuses to run when the gateway has models, and it states that budget 0 is not a model restriction.
 - Reservations: AC-SAFE wording now names the hook's vault-script call. The AC4 env-login observation (`disable_env_credential_login: true` count 1, `UI_*` count 0) comes from this session's command output after the change; it is not in a stored log. AC1 e-mail evidence corrected (see AC1).
+
+## Correction cycle 2 (review-2 on c293dde: CHANGES_REQUESTED; extra cycle granted by the owner 2026-12-08T19:00:17Z, verbatim « 3e cycle »)
+
+- F2 [major], `/key/delete` answer not parsed: fixed. Deletion is confirmed only when the answer is valid JSON with `deleted_keys` a list of one, `GET /key/list?key_alias=<alias>` counts 0 and the total key count is back to the starting value. Otherwise the block retries (3 attempts), keeps the key value, prints the alias recovery commands and exits 1 without a link.
+- F4 [major], key created but `/key/generate` answer lost or malformed: fixed. Each run uses a unique alias (`tmp-admin-invite-<UTC time>-<random>`), marked pending before the call. On any exit with a pending key and no known value, the block deletes by alias, then confirms the alias is gone and the count is back. If it cannot confirm, it prints the alias recovery commands. Checked in v1.112.3: `KeyRequest.key_aliases`, `_enforce_unique_key_alias`, `list_keys(key_alias=…)`, which matches exactly by default, and the delete answer `{"deleted_keys": […]}`.
+- Review-2 reservation, `{"id": null}` gave a link `invitation_id=None`: fixed. JSON reads are now typed: `js` requires a non-empty string and `jn` a list; a missing field, null or wrong type stops.
+- Review-2 reservation, the pre-existing `/user/update` example in step 1 passes the master key on curl's command line: not changed. That command predates this mission and is outside the scope of this cycle (F2, F4, report claim). It is recorded here for a follow-up.
+- Stub test (no call to the real LiteLLM, no key on the laptop): the block was extracted from the README with `awk` (`diff` against the tested file: identical). The test copy changes only the e-mail placeholder and the port (4999). `docker` was a PATH stub, and every run went under `strace -f -e trace=execve`.
+  - `ok` → exit 0, link printed; stub `key_created`, `deleted_by_key`, `keys_now=0`.
+  - `gen_transfer` (key created, connection closed with no answer) → exit 1, no link; stub `deleted_by_alias`, `keys_now=0`; message `no temporary key left`.
+  - `gen_badjson` (key created, 200 `not-json`) → exit 1, no link; stub `deleted_by_alias`, `keys_now=0`.
+  - `del_notjson` (key deleted, 200 `not-json`) → exit 1, no link, `NOT confirmed` with alias recovery. Conservative: the stub had in fact deleted the key.
+  - `delete500` → exit 1, no link, `NOT confirmed`; key kept by the stub (`keys_now=1`).
+  - `invfail` → exit 1, no link, key deleted.
+  - `inv_null` → exit 1 (`/invitation/new: no id`), no link, key deleted.
+  - `models` → exit 1 before any key.
+  - `down` → exit 1 at `/model/info`.
+  - In all nine modes the execve log has 0 matches for the temporary key, the master key and the e-mail. Evidence: `stub-test-cycle2.log`. A first run of this test hit `$1: unbound variable` in `key_count` (`set -u`) and stopped every mode before any key; fixed with `${1:-}` before the recorded run.
+- Not rerun on the smoke VM or the laptop: the endpoints and bodies are those of the version run verbatim on the VM, plus `GET /key/list?key_alias=` and `POST /key/delete {"key_aliases": …}`, which were checked in the v1.112.3 code only.
 
 ## Repository and infrastructure state
 
