@@ -14,18 +14,18 @@ litellm_db_image_digest: sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19
 litellm_container_name: litellm
 litellm_db_container_name: litellm-db
 # User-defined bridge: the app reaches the DB by container name. Not internal:
-# the app needs egress to the model providers.
+# models created later through the API need egress to their providers.
 litellm_network_name: litellm
-# Postgres data. An existing volume is adopted as is (labels untouched); the
-# role refuses to start while any other container uses it.
+# Postgres data: virtual keys, users and the models created through the API.
+# Created when absent, never recreated or removed; an existing volume is used as
+# is. The role refuses to start while any other container uses it.
 litellm_db_volume_name: litellm-db
 litellm_db_name: litellm
 litellm_db_user: litellm
 
-# config.yaml (no secret inside: provider keys are os.environ/<NAME> references).
+# config.yaml: master key reference and store_model_in_db only (no model list,
+# no secret). The model catalogue is managed through the API, not by this role.
 litellm_config_dir: /etc/litellm
-litellm_model_list: []
-litellm_settings: {}
 
 # IPv4 only. Loopback (default): reachable from this laptop only. Any other
 # address publishes the port; the role then installs a DOCKER-USER filter first
@@ -45,8 +45,6 @@ litellm_salt_key: ""
 litellm_db_password: ""
 litellm_ui_username: admin
 litellm_ui_password: ""
-# Environment name → value, e.g. ANTHROPIC_API_KEY. Values come from the vault.
-litellm_provider_env: {}
 
 # Seconds the run waits for the DB health check and for /health/readiness.
 litellm_health_timeout: 180

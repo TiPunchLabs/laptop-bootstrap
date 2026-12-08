@@ -106,9 +106,12 @@ keyring under `/usr/share/keyrings/` is never deleted (README → APT keyrings).
   `0.0.0.0:9443` for the homelab Caddy only. Ops: `roles/portainer/README.md`.
 - `litellm`: LiteLLM proxy + Postgres as two containers (`litellm`, `litellm-db`) on network
   `litellm`, images pinned by digest, depends on `docker`. Loopback `127.0.0.1:4000` by
-  default; adopts the volume `litellm_pgdata` on this laptop; a non-loopback bind installs
-  its own filter (unit `litellm-firewall`). Untagged runs skip it (`never`). Owner-run
-  scripts `bin/litellm-cutover-backup.sh` and `bin/litellm-rollback.sh`. Ops:
+  default; blank gateway: startup secrets only, no model list or provider key,
+  `store_model_in_db: true` (models, keys and app rights belong to Terraform through the
+  API). Volume `litellm_pgdata_v2` on this laptop (old `litellm_pgdata` kept detached for
+  rollback). A non-loopback bind installs its own filter (unit `litellm-firewall`).
+  Untagged runs skip it (`never`). Filtered check: `make litellm-check`. Legacy owner-run
+  scripts `bin/litellm-cutover-backup.sh`, `bin/litellm-rollback.sh` (compose era). Ops:
   `roles/litellm/README.md`.
 - `docker_port_filter`: internal, imported by `open_webui`, `portainer` and `litellm`; one
   DOCKER-USER chain + boot-time unit per caller. The units start in parallel at boot:

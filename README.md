@@ -114,7 +114,7 @@ make play TAGS=<tag>         # second run of the same scope: expect changed=0
 | `docker`, `git`, `devtools`, `postman-cli`, `obsidian`, `syncthing`, `libvirt`, `vagrant` | The role of the same name (`vagrant` pulls in `libvirt`) |
 | `open-webui` | `open_webui` (pulls in `docker`): Open WebUI container on <http://127.0.0.1:3030> (+ LAN filter when not on loopback), see [its README](roles/open_webui/README.md) |
 | `portainer` | `portainer` (pulls in `docker`): Portainer CE container on <https://127.0.0.1:9443>, admin from the vault hash (+ LAN filter when not on loopback, never without an admin), see [its README](roles/portainer/README.md) |
-| `litellm` | `litellm` (pulls in `docker`): LiteLLM proxy + Postgres containers on <http://127.0.0.1:4000> (+ LAN filter when not on loopback). **Runs only with `--tags litellm` (`make play-litellm`) for now**: untagged runs skip it (`never`). See [its README](roles/litellm/README.md) |
+| `litellm` | `litellm` (pulls in `docker`): LiteLLM gateway + Postgres containers, empty catalogue (models created through the API, stored in the DB), on <http://127.0.0.1:4000> (+ LAN filter when not on loopback). **Runs only with `--tags litellm` (`make play-litellm`) for now**: untagged runs skip it (`never`). Check: `make litellm-check`. See [its README](roles/litellm/README.md) |
 | `keepassxc` | `keepassxc`: PPA `ppa:phoerious/keepassxc` (upstream 2.8+), replaces Ubuntu's `keepassxc-full`/`-minimal` in one apt transaction, see [its README](roles/keepassxc/README.md) |
 | `internal-dns`, `sudo`, `journald` | The matching systemd/sudo drop-in from `bootstrap` |
 
