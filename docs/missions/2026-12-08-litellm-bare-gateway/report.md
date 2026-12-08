@@ -1,7 +1,7 @@
 # Rapport S1 — passerelle LiteLLM vierge (laptop-bootstrap/2026-12-08-litellm-bare-gateway)
 
 Verdict: PARTIAL — AC1-AC4, AC6 et AC7 sont VERIFIED sur le poste comme sur la VM. Un seul point reste ouvert : le `changed=0` de la 2e exécution du propriétaire (AC5) n'a pas été capturé. Le redémarrage d'AC5 est, lui, VERIFIED sur le poste. Voir §11.
-Version: __HEAD__ (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
+Version: 8744f9d (branche `docs/litellm-bare-gateway-laptop`, sur `main` @ `f76087e`, merge de la PR #77 ; seul le commit suivant, qui renseigne cette ligne, la suit)
 Cycles de revue : 3 sur 3 (review-1 et review-2 CHANGES_REQUESTED, review-3 PASS_WITH_RESERVATIONS sur `2063dc6` : F1, F2, F3 fermés ; voir §9 et §10).
 Incident d'hygiène (sans fuite) : un appel au script du coffre via `pass` a été déclenché une fois par erreur ; gpg a échoué, rien n'a été déchiffré ni affiché. Détail en §7.
 
