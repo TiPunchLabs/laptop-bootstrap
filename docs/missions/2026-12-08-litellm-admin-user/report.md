@@ -1,7 +1,7 @@
 # Report — restore the owner's LiteLLM admin account (laptop-bootstrap/2026-12-08-litellm-admin-user)
 
 Verdict: PARTIAL. AC1, AC3 and AC4 are VERIFIED. AC2 is half done: the invitation link was produced and sent to the pilot, but the owner's sign-in is still to be confirmed. The verdict becomes PASS when the owner confirms.
-Version: set by the commit that follows this one (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`)
+Version: 045b461 (branch `docs/litellm-admin-invite`, from `origin/main` @ `4eda989`; only the next commit, which sets this line and records the hook incident, follows it)
 Deviation (approved): a temporary key existed for about 0.2 s, owned by the owner's user (pilot ruling 2026-12-08T18:02:36Z, option A). Details in Deviations.
 
 ## Executive summary
@@ -59,6 +59,7 @@ Evidence directory, outside git: `~/.local/share/laptop-bootstrap-agent/2026-12-
 - `models: []` on a LiteLLM key means "all models". It had no effect here (0 models, `max_budget 0`), but the README keeps the budget at 0 and the 10-minute expiry as safeguards.
 - The invitation link is a credential until used or expired (2026-12-15T18:02:52Z). It exists only in the scratchpad file and in the pilot's terminal.
 - Link base `http://127.0.0.1:4000` assumes the owner opens it on the laptop. Through the homelab reverse proxy, replace the base; the invitation id is the same.
+- Hygiene incident (no leak): the first `git commit` ran without the dummy vault password file of `docs/agent-workflow.md` §4.1. The ansible-lint hook went through `ansible.cfg` and called `bin/ansible-vault-pass.sh` once. `gpg` failed ("Cannot allocate memory"), nothing was decrypted or printed, and the commit was refused. It was rerun with `ANSIBLE_VAULT_PASSWORD_FILE` set to the dummy file; all hooks passed.
 - Smoke VM: the role's provision fails there with `community.docker` 3.7.0. Not fixed and not part of this mission; worth a BACKLOG entry. The VM was left running (`smoke-down` needs approval); its containers were started by hand.
 - The 2026-11-30 viewer-role problem did not show here: `/user/new` with `user_role: proxy_admin` kept the role, as observed on both the laptop and the VM.
 
