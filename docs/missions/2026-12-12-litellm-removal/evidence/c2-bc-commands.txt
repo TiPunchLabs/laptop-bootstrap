@@ -1,0 +1,30 @@
+# C2-b 2026-12-12T17:27:38Z
+$ sudo -n systemctl disable litellm-firewall.service
+Removed '/etc/systemd/system/docker.service.requires/litellm-firewall.service'.
+(exit=0)
+$ ls -1 /etc/systemd/system/docker.service.requires/
+open-webui-firewall.service
+portainer-firewall.service
+(exit=0)
+$ sudo -n systemctl stop litellm-firewall.service
+(exit=0)
+$ systemctl is-active docker.service
+active
+(exit=0)
+$ sudo -n trash /etc/systemd/system/litellm-firewall.service
+(exit=0)
+$ sudo -n trash /usr/local/sbin/litellm-firewall
+(exit=0)
+$ sudo -n systemctl daemon-reload
+(exit=0)
+$ sudo -n systemctl reset-failed litellm-firewall.service
+Failed to reset failed state of unit litellm-firewall.service: Unit litellm-firewall.service not loaded.
+(exit=1)
+# C2-c 2026-12-12T17:27:39Z
+$ sudo -n iptables -w -D DOCKER-USER -m conntrack --ctstate DNAT --ctdir ORIGINAL -j LITELLM-INGRESS
+(exit=0)
+jumps removed: 1
+$ sudo -n iptables -w -F LITELLM-INGRESS
+(exit=0)
+$ sudo -n iptables -w -X LITELLM-INGRESS
+(exit=0)

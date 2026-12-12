@@ -1,0 +1,7 @@
+# C4 smoke-down 2026-12-12T17:27:57Z in W2
+$ make smoke-down
+cd test/smoke && vagrant destroy -f
+[fog][WARNING] Unrecognized arguments: libvirt_ip_command
+==> default: Removing domain...
+==> default: Deleting the machine folder
+(exit=0)

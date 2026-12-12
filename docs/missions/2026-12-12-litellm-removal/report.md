@@ -29,18 +29,18 @@ Version: __HEAD__ (head of PR #80 for the content; only the next commit, which s
 - Kept: `roles/docker_port_filter/` (imported at `roles/open_webui/tasks/main.yml:35,87` and `roles/portainer/tasks/main.yml:49,157`), historical `docs/missions/*litellm*`.
 - Pushed with `github-xgueret` (`ssh -T`: `Hi xgueret!`). PR: https://github.com/TiPunchLabs/laptop-bootstrap/pull/80.
 
-### C2 host (logs `evidence/c2-a-commands.log`, `evidence/c2-bc-commands.log`)
+### C2 host (logs `evidence/c2-a-commands.txt`, `evidence/c2-bc-commands.txt`)
 
 - C2-a: `docker rm -f litellm`, `docker rm -f litellm-db`, `docker network rm litellm`, `docker volume rm litellm_pgdata_v2`, `docker volume rm litellm_pgdata`, `docker rmi` on H6 (`sha256:bdcfce25…`), H7 (`ghcr.io/berriai/litellm:main-stable`) and H8 (`postgres:16-alpine`), `sudo trash /etc/litellm`, `trash ~/backups/litellm`. All exit 0.
 - C2-b: `systemctl disable` first (removed the `docker.service.requires` link), then `stop` (`docker.service` still `active`), `sudo trash` of the unit file and `/usr/local/sbin/litellm-firewall`, `daemon-reload`. A final `reset-failed` returned exit 1, "Unit litellm-firewall.service not loaded": the unit is already gone, so nothing more was needed.
 - C2-c: the `DOCKER-USER` jump to `LITELLM-INGRESS` was deleted by exact rule spec (1 occurrence), then the chain was flushed (`-F`) and deleted (`-X`).
 
-### C3 outside the repo (log `evidence/c3-commands.log`)
+### C3 outside the repo (log `evidence/c3-commands.txt`)
 
 - `trash ~/Workspace/02-infrastructure/local/litellm-terraform` (local-only git history, tfstate and untracked review files went with it, recoverable from the trash).
 - `trash ~/.password-store/litellm/{master_key,salt_key,postgres_password,ui_password,keys/personal,keys/personal-claude,keys/personal-deepseek,keys/personal-groq}.gpg`. `pass` was not run and no value was read. Left in place: `anthropic_api_key.gpg`, `deepseek_api_key.gpg`, `groq_api_key.gpg`, and an empty `litellm/keys/` directory.
 
-### C4 worktrees, VMs, branches (logs `evidence/c4-*.log`)
+### C4 worktrees, VMs, branches (logs `evidence/c4-*.txt`)
 
 - W2: `make smoke-down` (vagrant destroy, domain `smoke-litellm-admin-invite_default` and its disk removed), then `trash` of the worktree. W1: `trash`. Then `git worktree prune -v` pruned both.
 - H20: `virsh -c qemu:///system undefine smoke-litellm-local_default --remove-all-storage` (domain undefined, 6.2 GB disk removed).
@@ -65,10 +65,10 @@ Version: __HEAD__ (head of PR #80 for the content; only the next commit, which s
 | AC4 | before/after diff of `iptables -S DOCKER-USER` | only `< -A DOCKER-USER ... -j LITELLM-INGRESS` removed (`evidence/docker-user-diff.txt`); `OPEN-WEBUI-INGRESS` and `PORTAINER-INGRESS` chains identical | VERIFIED |
 | AC5 | `git worktree list`, `git branch -a`, `git ls-remote origin` | no litellm worktree or branch except this mission's `chore/remove-litellm`; other 4 worktrees listed unchanged | VERIFIED |
 | AC5 | main checkout snapshot, vault file sha256 | snapshot equal to baseline; `group_vars/all/vault/main.yml: OK` | VERIFIED |
-| AC6 | decision items: no dump; litellm-terraform trashed; P1-P8 trashed, K1-K3 kept; homelab untouched | `evidence/c3-commands.log`, `c2-host-after.txt` `pass-names` lists only K1-K3; no homelab command run | VERIFIED |
+| AC6 | decision items: no dump; litellm-terraform trashed; P1-P8 trashed, K1-K3 kept; homelab untouched | `evidence/c3-commands.txt`, `c2-host-after.txt` `pass-names` lists only K1-K3; no homelab command run | VERIFIED |
 | AC7 | Codex review | not run in this step (C5) | NOT_VERIFIED |
 
-Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.txt`, `c2-a-commands.log`, `c2-bc-commands.log`, `docker-user-diff.txt`, `c3-commands.log`, `c4-smoke-down.log`, `c4-commands.log`, `c4-h17-h21.log`, `c4-branches.log`. C1 check logs are in `~/.local/share/laptop-bootstrap-agent/2026-12-12-litellm-removal/c1-*.log`. No file contains a secret value.
+Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.txt`, `c2-a-commands.txt`, `c2-bc-commands.txt`, `docker-user-diff.txt`, `c3-commands.txt`, `c4-smoke-down.txt`, `c4-commands.txt`, `c4-h17-h21.txt`, `c4-branches.txt`. C1 check logs are in `~/.local/share/laptop-bootstrap-agent/2026-12-12-litellm-removal/c1-*.log`. No file contains a secret value.
 
 ## Deviations, risks and limitations
 

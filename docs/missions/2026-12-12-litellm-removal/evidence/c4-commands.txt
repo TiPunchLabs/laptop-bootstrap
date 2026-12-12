@@ -1,0 +1,50 @@
+# C4 2026-12-12T17:28:04Z
+$ sudo -n ls -la /var/lib/libvirt/images/
+total 99559920
+drwx--x--x  4 root         root           4096 Dec 12 13:27 .
+drwxr-xr-x  6 root         root           4096 Dec  5 17:42 ..
+-rw-r--r--  1 libvirt-qemu kvm       488505344 Apr 14  2026 AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
+-rwxr--r--  1 libvirt-qemu kvm      4939382784 Sep 12  2025 bento-VAGRANTSLASH-ubuntu-24.04_vagrant_box_image_202508.03.0_box_0.img
+-rw-r--r--  1 root         root      180944896 May  3  2026 control-node.qcow2
+-rw-r--r--  1 root         root      614531072 May  3  2026 db1.qcow2
+-rwxr--r--  1 libvirt-qemu kvm      1311703040 Jan 25  2026 debian-VAGRANTSLASH-bookworm64_vagrant_box_image_12.20240905.1_box.img
+-rw-------  1 libvirt-qemu kvm     12040208384 Nov 13 08:36 k8s-controlplan.img
+-rw-------  1 libvirt-qemu kvm     20867710976 Nov 13 08:36 k8s-node1.img
+-rw-------  1 libvirt-qemu kvm     22131179520 Nov 13 08:36 k8s-node2.img
+drwxr-xr-x  3 root         root           4096 Apr 29  2026 lab-ansible
+drwxrwsr-x  2 xgueret      libvirt        4096 Nov 12 14:36 lfcs-dojo
+-rw-------  1 root         root      435552256 Jan 26  2026 pki-homelab_inter-ca.img
+-rw-------  1 root         root      435683328 Jan 26  2026 pki-homelab_root-ca.img
+-rw-------  1 root         root      435748864 Jan 26  2026 pki-homelab_webserver.img
+-rw-------  1 root         root     2746744832 Dec  3 16:32 smoke-keepassxc-ppa_default.img
+-rw-------  1 root         root     6197346304 Nov 29 12:51 smoke-litellm-local_default.img
+-rw-------+ 1 libvirt-qemu kvm     27861188608 Dec  1 17:50 smoke_default.img
+-rw-r--r--  1 root         root      621936640 May  3  2026 web1.qcow2
+-rw-r--r--  1 root         root      638582784 May  3  2026 web2.qcow2
+(exit=0)
+$ trash /home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/litellm-admin-invite
+(exit=0)
+$ trash /home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap/.worktrees/litellm-groq-drop-params
+(exit=0)
+$ git worktree prune -v
+Removing worktrees/litellm-groq-drop-params: gitdir file points to non-existent location
+Removing worktrees/litellm-admin-invite: gitdir file points to non-existent location
+(exit=0)
+$ virsh -c qemu:///system undefine smoke-litellm-local_default --remove-all-storage
+Domain 'smoke-litellm-local_default' has been undefined
+Volume 'vda'(/var/lib/libvirt/images/smoke-litellm-local_default.img) removed.
+
+(exit=0)
+$ sudo -n trash-list
+2026-05-11 18:28:00 /var/lib/libvirt/images/debian-13-genericcloud-amd64.qcow2
+2026-09-08 15:36:27 /etc/apt/sources.list.d/opera.sources
+2026-12-12 13:27:30 /etc/litellm
+2026-09-08 15:36:43 /etc/apt/keyrings/opera.gpg
+2026-12-12 13:27:39 /usr/local/sbin/litellm-firewall
+2026-04-24 22:06:55 /etc/apt/sources.list.d/docker.list
+2026-09-08 15:36:27 /etc/apt/sources.list.d/opera.sources.disabled
+2026-04-10 07:15:49 /etc/apt/sources.list.d/google-chrome.sources
+2026-12-12 13:27:39 /etc/systemd/system/litellm-firewall.service
+2026-05-12 08:37:22 /var/lib/libvirt/images/debian-12-genericcloud-amd64.qcow2
+2026-12-03 18:02:12 /opt/litellm
+(exit=0)
