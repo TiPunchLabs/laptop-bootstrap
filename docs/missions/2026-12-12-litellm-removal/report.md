@@ -1,7 +1,7 @@
 # Report — mission 2026-12-12-litellm-removal (steps C0-C4)
 
 Verdict: PARTIAL — AC1-AC6 VERIFIED. AC7 (Codex review, step C5) has not run yet; the mission is complete for C0-C4.
-Version: d029f42 (head of PR #80 for the content; only the next commit, which sets this line, follows it)
+Version: __HEAD__ (head of PR #80 for the content; only the next commit, which sets this line, follows it)
 
 ## Executive summary
 
@@ -45,7 +45,7 @@ Version: d029f42 (head of PR #80 for the content; only the next commit, which se
 - W2: `make smoke-down` (vagrant destroy, domain `smoke-litellm-admin-invite_default` and its disk removed), then `trash` of the worktree. W1: `trash`. Then `git worktree prune -v` pruned both.
 - H20: `virsh -c qemu:///system undefine smoke-litellm-local_default --remove-all-storage` (domain undefined, 6.2 GB disk removed).
 - H17: `sudo trash-rm /opt/litellm` (purged from root's trash). H21: three `smoke-litellm-*_default.log` files moved to root's trash.
-- Branches: each one was confirmed an ancestor of origin/main, then deleted. `git push origin --delete` was used for `docs/litellm-admin-invite`, `docs/litellm-bare-gateway-laptop`, `feat/litellm-bare-gateway` and `feat/litellm-local`, and `git branch -dr` for the stale `origin/fix/litellm-groq-drop-params`. All six local branches were deleted with `git branch -D`, guarded by the ancestor check. `-D` was needed because the main checkout's `main` is behind origin/main.
+- Branches: each one was confirmed an ancestor of origin/main, then deleted. `git push origin --delete` was used for `docs/litellm-admin-invite`, `docs/litellm-bare-gateway-laptop`, `feat/litellm-bare-gateway` and `feat/litellm-local`, and `git branch -dr` for the stale `origin/fix/litellm-groq-drop-params`. All six local branches were deleted with `git branch -D`, guarded by the ancestor check. Deviation: the manifest named `git branch -d`; `-D` was used instead, after the explicit `merge-base --is-ancestor <b> origin/main` check. `-d` was not tried first.
 
 ## Verification and evidence
 
@@ -54,7 +54,7 @@ Version: d029f42 (head of PR #80 for the content; only the next commit, which se
 | AC1 | `deletion-manifest.md` committed in this folder; each item has an identifier, a "used by nothing else" proof and a removal command; owner confirmed (G1) | file present, confirmed in `mission.md` | VERIFIED |
 | AC2 | `git grep -il litellm -- . ':!docs/missions'` | empty (exit 1) | VERIFIED |
 | AC2 | `ansible-playbook playbook.yml --syntax-check`, `yamllint .`, `ansible-lint` (dummy vault password) | exit 0, exit 0, "0 failure(s), 0 warning(s)" (vault "Decryption failed" warning expected) | VERIFIED |
-| AC2 | `make lint` (all pre-commit hooks), `bin/check_make_venv_tools.sh`, CI on PR #80 | exit 0, exit 0, `lint` pass and `terraform` pass | VERIFIED |
+| AC2 | `make lint` (all pre-commit hooks), `bin/check_make_venv_tools.sh`, CI on PR #80 | exit 0, exit 0; CI run 49004221134 on `fc90c3e` (`gh run view`: headSha fc90c3e, success), `lint` and `terraform` pass. Earlier pushes also passed | VERIFIED |
 | AC2 | `docker_port_filter` present and used | `roles/docker_port_filter/tasks/{absent,main,present}.yml`, 4 imports in open_webui/portainer; `--list-tags` has no `litellm` | VERIFIED |
 | AC3 | `docker ps -a`, `docker volume ls`, `docker network ls`, `docker image ls -a` | 0 litellm hits in each section of `evidence/c2-host-after.txt`; `postgres:16-alpine` gone | VERIFIED |
 | AC3 | `/etc/litellm`, `/opt/litellm` | "No such file or directory" for both | VERIFIED |
@@ -72,16 +72,19 @@ Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.
 
 ## Deviations, risks and limitations
 
+- Trash content holds live secrets: the trashed `litellm-terraform/terraform.tfstate*` probably holds the provider API keys in plaintext (TF_VAR inputs; K1-K3 are still valid, not revoked), not only dead virtual keys. `~/backups/litellm` holds the old DB dump. Neither was opened to check. Recommendation: the owner purges these two entries from the user trash (`trash-rm`) soon.
 - Irreversible, as confirmed at G1: volumes `litellm_pgdata_v2` and `litellm_pgdata`, and the H20 VM disk.
 - Recoverable from the trash until it is emptied: `/etc/litellm`, the unit and filter script, and the H21 logs (root's trash). In the user's trash: `~/backups/litellm` (old dump with old virtual keys), `litellm-terraform` (tfstate with virtual key material), P1-P8 `.gpg` files, W1 and W2 with their untracked review files. Emptying the trash makes these final, and it is also what removes the key material.
 - Smoke-replay was not run for C1. The change only removes code, and the guide states that `make smoke-replay` cannot validate the Docker roles anyway. Lint, syntax and CI are not a laptop proof. On the laptop, an untagged `make play` already skipped `litellm` (`never`), so the playbook's laptop behaviour is unchanged.
 - Empty directory `~/.password-store/litellm/keys/` remains (not in the manifest).
+- Post-cleanup sweep (`sudo find / -xdev -iname '*litellm*'` with the C0 excludes, `sudo grep -rIl -i litellm /etc`) found two libvirt leftovers of the destroyed W2 VM. They were not in the manifest, were not confirmed at G1, and were not removed: `/var/lib/libvirt/qemu/domain-2-smoke-litellm-admin-/` (`master-key.aes`, stale `monitor.sock`) and `/etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files`. The other hits are kept by design: `~/.local/share/laptop-bootstrap-agent/*litellm*` (mission history) and `~/.password-store/litellm` (K1-K3).
+- The repository is public. The committed evidence lists this laptop's container, volume, image and libvirt names, and the LAN source 192.168.10.70 (already public in `group_vars/all/vars.yml`). There are no secrets in it. Pushed history was not rewritten.
 - Untracked LiteLLM files in the main checkout (`audit-litellm.md`, untracked mission files) were not touched, by rule.
 - `~/Workspace/103-apprentissage/.../.envrc` still points to the missing pass entry `litellm/keys/formation` (already dangling before this mission).
 
 ## Repository and infrastructure state
 
-- Branch `chore/remove-litellm`: `44d6b14` (mission files), `304e691` (removal), then `d0d9e91` (report, host state), `d029f42` (command logs as .txt: `*.log` is gitignored) and the version-line commit. Pushed. PR #80 open, not merged.
+- Branch `chore/remove-litellm`, base origin/main `18f8f6b`, pushed. PR #80 open, not merged. Commit list: `git log 18f8f6b..origin/chore/remove-litellm`.
 - Host: mutating operations as listed above. No Terraform plan or apply.
 
 ## Delegations
@@ -91,4 +94,4 @@ Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.
 ## Recommended next action
 
 - C5: Codex review of the PR #80 diff and of `evidence/` (pilot).
-- Owner: merge PR #80 after the review; remove the `vault_litellm_*` values from the vault; empty the trash when no rollback is wanted.
+- Owner: merge PR #80 after the review; remove the `vault_litellm_*` values from the vault; purge the trashed tfstate and `~/backups/litellm` (live provider keys); empty the rest of the trash when no rollback is wanted; decide on the two libvirt leftovers.
