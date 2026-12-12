@@ -1,0 +1,210 @@
+# Host state 2026-12-12T17:28:44Z
+
+## containers
+$ docker ps -a --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}' | sort
+github-action-labs-lab-1 github-action-labs:local Up 23 hours (healthy) 127.0.0.1:8381->7681/tcp, 127.0.0.1:8380->8080/tcp
+mailpit axllent/mailpit Up 23 hours (healthy) 0.0.0.0:1025->1025/tcp, [::]:1025->1025/tcp, 0.0.0.0:8025->8025/tcp, [::]:8025->8025/tcp, 1110/tcp
+open-webui ghcr.io/open-webui/open-webui:v0.13.5 Up 23 hours (healthy) 0.0.0.0:3030->8080/tcp
+portainer portainer/portainer-ce:2.45.3 Up 23 hours 8000/tcp, 9000/tcp, 0.0.0.0:9443->9443/tcp
+supabase_auth_good-points public.ecr.aws/supabase/gotrue:v2.197.0 Up 23 hours (healthy) 9999/tcp
+supabase_db_good-points public.ecr.aws/supabase/postgres:17.11.0.004 Up 23 hours (healthy) 127.0.0.1:54322->5432/tcp
+supabase_inbucket_good-points public.ecr.aws/supabase/mailpit:v1.31.3 Up 23 hours (healthy) 1025/tcp, 1110/tcp, 127.0.0.1:54324->8025/tcp
+supabase_kong_good-points public.ecr.aws/supabase/kong:2.8.1 Up 23 hours (healthy) 8001/tcp, 8088/tcp, 8443-8444/tcp, 127.0.0.1:54321->8000/tcp
+supabase_pg_meta_good-points public.ecr.aws/supabase/postgres-meta:v0.100.0 Up 23 hours (healthy) 8080/tcp
+supabase_realtime_good-points public.ecr.aws/supabase/realtime:v2.140.10 Up 23 hours (healthy) 4000/tcp
+supabase_rest_good-points public.ecr.aws/supabase/postgrest:v16.4 Up 23 hours 3000/tcp
+supabase_studio_good-points public.ecr.aws/supabase/studio:2026.10.05-sha-94b8b06 Up 23 hours (healthy) 127.0.0.1:54323->3000/tcp
+(exit=0)
+
+## volumes
+$ docker volume ls --format '{{.Name}}' | sort
+03f6243ecb3ecc31b2cba2be44098b882f3257c7d6e956455fcfe9cd1466c3ce
+07-php_pgdata
+5de7cdaa9804f8dbe7b2d52d8f7934a2c2cea93d374e6aa89d02ac6594dd5084
+act-04--Using-Actions-build-fdc7eac894800d5b59faf777c37f324b53504c1f97513813218a8fb67935ff83
+act-04--Using-Actions-build-fdc7eac894800d5b59faf777c37f324b53504c1f97513813218a8fb67935ff83-env
+act-toolcache
+bf566253d97b55b1036db179e5d246ae0903d0b3f7041c008f0febf5d018014d
+brain-rag_open-webui
+byenvini_byenvini_pgdata
+c9c1bba1f27b4093ce784e7806ec73822e6da2ef23b42c941b5a7027454e3d45
+d2a576bda2c17cf9e80b960d6b5f42b7008588a720897cc094a37b2e2a50b5e1
+f19f4815995c806296d1a4605b4685f0a434cea1563868c3df77f4ee6d741968
+github-action-labs_engine-data
+github-action-labs_engine-run
+github-action-labs_home
+open-webui
+portainer_data
+postgresql_postgresql-data
+supabase_db_good-points
+tasks-api_mongodb-data
+(exit=0)
+
+## networks
+$ docker network ls --format '{{.Name}} {{.Driver}}' | sort
+bridge bridge
+byenvini_default bridge
+github-action-labs_default bridge
+good-points-supabase bridge
+host host
+local_network bridge
+none null
+(exit=0)
+
+## images
+$ docker image ls -a --format '{{.Repository}}:{{.Tag}} {{.ID}}' | sort
+axllent/mailpit:latest 2c93d85fc949
+caddy:2 5813f7eb9b94
+caddy:2.11.4 2d8b1708bf80
+fj-rehearsal:24.04 74a29db88609
+ghcr.io/open-webui/open-webui:v0.13.0 edccffc3b281
+ghcr.io/open-webui/open-webui:v0.13.5 0bd5212e0957
+github-action-labs:local 5a0a34fbbad1
+koalaman/shellcheck:v0.10.0 825ac2db990b
+koalaman/shellcheck:v0.11.0 1b75f92cc711
+nousresearch/hermes-agent:v0.22.5 49b70739d2e8
+nousresearch/hermes-agent:v1.0.0 9af32d575099
+nousresearch/hermes-agent:v2026.8.18 6e9402e404de
+portainer/portainer-ce:2.45.3 8bfae45f9e7b
+postgres:17 07f76768a0c9
+public.ecr.aws/supabase/gotrue:v2.197.0 1181bff5ba4c
+public.ecr.aws/supabase/kong:2.8.1 3cefb958bcd6
+public.ecr.aws/supabase/mailpit:v1.31.3 1ce65b9a2daa
+public.ecr.aws/supabase/postgres-meta:v0.100.0 8d72aca55290
+public.ecr.aws/supabase/postgres:17.11.0.004 c4be96218454
+public.ecr.aws/supabase/postgrest:v16.4 1ad5f2ea5501
+public.ecr.aws/supabase/realtime:v2.140.10 7412151d218f
+public.ecr.aws/supabase/studio:2026.10.05-sha-94b8b06 7fe04e8673b6
+rockylinux:9 f45094cec3aa
+ubuntu:24.04 c847a562cd51
+zricethezav/gitleaks:latest 4b81af4c7b41
+(exit=0)
+
+## etc-litellm
+$ ls -la /etc/litellm
+ls: cannot access '/etc/litellm': No such file or directory
+(exit=2)
+
+## opt-litellm
+$ ls -la /opt/litellm
+ls: cannot access '/opt/litellm': No such file or directory
+(exit=2)
+
+## unit-files
+$ systemctl list-unit-files | grep -i litellm
+(exit=1)
+
+## docker-requires
+$ ls -1 /etc/systemd/system/docker.service.requires/
+open-webui-firewall.service
+portainer-firewall.service
+(exit=0)
+
+## firewall-scripts
+$ ls -1 /usr/local/sbin/ | grep -i firewall
+open-webui-firewall
+portainer-firewall
+(exit=0)
+
+## docker-user
+$ sudo -n iptables -w -S DOCKER-USER
+-N DOCKER-USER
+-A DOCKER-USER -m conntrack --ctstate DNAT --ctdir ORIGINAL -j OPEN-WEBUI-INGRESS
+-A DOCKER-USER -m conntrack --ctstate DNAT --ctdir ORIGINAL -j PORTAINER-INGRESS
+(exit=0)
+
+## litellm-chain
+$ sudo -n iptables -w -S LITELLM-INGRESS
+iptables: No chain/target/match by that name.
+(exit=1)
+
+## openwebui-chain
+$ sudo -n iptables -w -S OPEN-WEBUI-INGRESS
+-N OPEN-WEBUI-INGRESS
+-A OPEN-WEBUI-INGRESS -s 192.168.10.70/32 -j RETURN
+-A OPEN-WEBUI-INGRESS -p tcp -m conntrack --ctorigdstport 3030 --ctreplsrcport 8080 -j DROP
+(exit=0)
+
+## portainer-chain
+$ sudo -n iptables -w -S PORTAINER-INGRESS
+-N PORTAINER-INGRESS
+-A PORTAINER-INGRESS -s 192.168.10.70/32 -j RETURN
+-A PORTAINER-INGRESS -p tcp -m conntrack --ctorigdstport 9443 --ctreplsrcport 9443 -j DROP
+(exit=0)
+
+## iptables-litellm-any
+$ sudo -n iptables -w -S | grep -i litellm; sudo -n iptables -w -t nat -S | grep -e LITELLM -e 'dport 4000'
+(exit=1)
+
+## listen-4000
+$ sudo -n ss -ltnp 'sport = :4000'
+State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+(exit=0)
+
+## docker-service
+$ systemctl is-active docker.service
+active
+(exit=0)
+
+## openwebui-health
+$ docker inspect -f '{{.State.Health.Status}}' open-webui
+healthy
+(exit=0)
+
+## openwebui-http
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3030/health
+200
+(exit=0)
+
+## portainer-state
+$ docker inspect -f '{{.State.Status}}' portainer
+running
+(exit=0)
+
+## backups-litellm
+$ ls -la ~/backups/litellm
+ls: cannot access '/home/xgueret/backups/litellm': No such file or directory
+(exit=2)
+
+## libvirt-domains
+$ virsh -c qemu:///system list --all | grep -i -e smoke -e Name
+ Id   Name                          State
+ -    smoke-keepassxc-ppa_default   shut off
+ -    smoke_default                 shut off
+(exit=0)
+
+## libvirt-images
+$ sudo -n ls -la /var/lib/libvirt/images/ | grep -i litellm
+(exit=1)
+
+## libvirt-logs
+$ ls -1 /var/log/libvirt/qemu/ | grep -i litellm
+(exit=1)
+
+## root-trash-opt
+$ sudo -n ls -1 /root/.local/share/Trash/files/ /root/.local/share/Trash/info/ | grep -i litellm
+litellm-firewall
+litellm-firewall.service
+litellm_1
+smoke-litellm-admin-invite_default.log
+smoke-litellm-bare-gateway_default.log
+smoke-litellm-local_default.log
+litellm-firewall.service.trashinfo
+litellm-firewall.trashinfo
+litellm_1.trashinfo
+smoke-litellm-admin-invite_default.log.trashinfo
+smoke-litellm-bare-gateway_default.log.trashinfo
+smoke-litellm-local_default.log.trashinfo
+(exit=0)
+
+## litellm-terraform
+$ ls -d ~/Workspace/02-infrastructure/local/litellm-terraform
+ls: cannot access '/home/xgueret/Workspace/02-infrastructure/local/litellm-terraform': No such file or directory
+(exit=2)
+
+## pass-names
+$ find ~/.password-store/litellm -name '*.gpg' -printf '%P\n' | sort
+anthropic_api_key.gpg
+deepseek_api_key.gpg
+groq_api_key.gpg
+(exit=0)
