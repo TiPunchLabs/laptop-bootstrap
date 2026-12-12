@@ -1,7 +1,7 @@
 # Report — mission 2026-12-12-litellm-removal (steps C0-C4)
 
 Verdict: PARTIAL — AC1-AC6 VERIFIED. AC7 (Codex review, step C5) has not run yet; the mission is complete for C0-C4.
-Version: __HEAD__ (head of PR #80 for the content; only the next commit, which sets this line, follows it)
+Version: d029f42 (head of PR #80 for the content; only the next commit, which sets this line, follows it)
 
 ## Executive summary
 
@@ -81,7 +81,7 @@ Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.
 
 ## Repository and infrastructure state
 
-- Branch `chore/remove-litellm`: `44d6b14` (mission files), `304e691` (removal), then the evidence/report commit and the version-line commit. Pushed. PR #80 open, not merged.
+- Branch `chore/remove-litellm`: `44d6b14` (mission files), `304e691` (removal), then `d0d9e91` (report, host state), `d029f42` (command logs as .txt: `*.log` is gitignored) and the version-line commit. Pushed. PR #80 open, not merged.
 - Host: mutating operations as listed above. No Terraform plan or apply.
 
 ## Delegations
