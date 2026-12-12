@@ -1,0 +1,61 @@
+# C4 branches 2026-12-12T17:28:31Z
+$ git remote get-url origin
+git@github-xgueret:TiPunchLabs/laptop-bootstrap.git
+(exit=0)
+-- fix/litellm-groq-drop-params b3ee08f ancestor-of-origin/main: yes
+-- docs/litellm-admin-invite dcd524d ancestor-of-origin/main: yes
+-- docs/litellm-bare-gateway-laptop 6f134f5 ancestor-of-origin/main: yes
+-- feat/litellm-bare-gateway 2063dc6 ancestor-of-origin/main: yes
+-- feat/litellm-local 52bc65f ancestor-of-origin/main: yes
+-- docs/audit-litellm e5ddb31 ancestor-of-origin/main: yes
+$ git push origin --delete docs/litellm-admin-invite
+To github-xgueret:TiPunchLabs/laptop-bootstrap.git
+ - [deleted]         docs/litellm-admin-invite
+(exit=0)
+$ git push origin --delete docs/litellm-bare-gateway-laptop
+To github-xgueret:TiPunchLabs/laptop-bootstrap.git
+ - [deleted]         docs/litellm-bare-gateway-laptop
+(exit=0)
+$ git push origin --delete feat/litellm-bare-gateway
+To github-xgueret:TiPunchLabs/laptop-bootstrap.git
+ - [deleted]         feat/litellm-bare-gateway
+(exit=0)
+$ git push origin --delete feat/litellm-local
+To github-xgueret:TiPunchLabs/laptop-bootstrap.git
+ - [deleted]         feat/litellm-local
+(exit=0)
+$ git branch -dr origin/fix/litellm-groq-drop-params
+Deleted remote-tracking branch origin/fix/litellm-groq-drop-params (was b3ee08f).
+(exit=0)
+$ git branch -D fix/litellm-groq-drop-params
+Deleted branch fix/litellm-groq-drop-params (was b3ee08f).
+(exit=0)
+$ git branch -D docs/litellm-admin-invite
+Deleted branch docs/litellm-admin-invite (was dcd524d).
+(exit=0)
+$ git branch -D docs/litellm-bare-gateway-laptop
+Deleted branch docs/litellm-bare-gateway-laptop (was 6f134f5).
+(exit=0)
+$ git branch -D feat/litellm-bare-gateway
+Deleted branch feat/litellm-bare-gateway (was 2063dc6).
+(exit=0)
+$ git branch -D feat/litellm-local
+Deleted branch feat/litellm-local (was 52bc65f).
+(exit=0)
+$ git branch -D docs/audit-litellm
+Deleted branch docs/audit-litellm (was e5ddb31).
+(exit=0)
+$ git branch -a | grep -i litellm
+* chore/remove-litellm
+  remotes/origin/chore/remove-litellm
+(exit=0)
+$ git ls-remote origin | grep -i litellm
+304e6918d8415c0234ec0fddf566f62ce09e5f4a	refs/heads/chore/remove-litellm
+(exit=0)
+$ git worktree list
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap                               f76087e [main]
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/keepassxc-ppa       b15b39d [feat/keepassxc-ppa]
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/litellm-removal     304e691 [chore/remove-litellm]
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/open-webui-0-13-5   a154b01 [feat/open-webui-0-13-5]
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/open-webui-closeout 07c73dd [docs/open-webui-0-13-5-closeout]
+/home/xgueret/Workspace/02-infrastructure/local/laptop-bootstrap-worktrees/portainer           34e2871 [docs/portainer-local-merge-record]

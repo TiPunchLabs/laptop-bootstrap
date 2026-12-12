@@ -1,0 +1,25 @@
+# C3 2026-12-12T17:27:47Z
+$ trash /home/xgueret/Workspace/02-infrastructure/local/litellm-terraform
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/master_key.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/salt_key.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/postgres_password.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/ui_password.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/keys/personal.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/keys/personal-claude.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/keys/personal-deepseek.gpg
+(exit=0)
+$ trash /home/xgueret/.password-store/litellm/keys/personal-groq.gpg
+(exit=0)
+$ find ~/.password-store/litellm (names only, after)
+
+anthropic_api_key.gpg
+deepseek_api_key.gpg
+groq_api_key.gpg
+keys

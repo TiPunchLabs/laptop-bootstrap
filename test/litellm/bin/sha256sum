@@ -1,3 +1,0 @@
-#!/bin/sh
-case ",$FAIL," in *,sha,*) exit 1;; esac
-exec /usr/bin/sha256sum "$@"

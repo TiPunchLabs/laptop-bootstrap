@@ -35,7 +35,7 @@ help: ## Show this help
 play: ## Run the full playbook (use TAGS=... to scope)
 	$(VENV_RUN)/ansible-playbook -i $(INVENTORY) $(PLAYBOOK) $(ANSIBLE_FLAGS)
 
-.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui play-portainer play-litellm play-keepassxc
+.PHONY: play-cli-tools play-docker play-git play-vagrant play-devtools play-cleanup-legacy play-obsidian play-syncthing play-postman-cli play-open-webui play-portainer play-keepassxc
 play-cli-tools:      TAGS := cli-tools
 play-docker:         TAGS := docker
 play-git:            TAGS := git
@@ -47,7 +47,6 @@ play-syncthing:      TAGS := syncthing
 play-postman-cli:    TAGS := postman-cli
 play-open-webui:     TAGS := open-webui
 play-portainer:      TAGS := portainer
-play-litellm:        TAGS := litellm
 play-keepassxc:      TAGS := keepassxc
 play-cli-tools:      play ## Run only the cli_tools role
 play-docker:         play ## Run only the docker role
@@ -60,12 +59,7 @@ play-syncthing:      play ## Run only the syncthing role
 play-postman-cli:    play ## Run only the postman_cli role
 play-open-webui:     play ## Run only the open_webui role (+ its docker dependency)
 play-portainer:      play ## Run only the portainer role (+ its docker dependency)
-play-litellm:        play ## Run only the litellm role (+ its docker dependency)
 play-keepassxc:      play ## Run only the keepassxc role (PPA + replaces keepassxc-full)
-
-.PHONY: litellm-check
-litellm-check: ## Filtered LiteLLM check: status codes, booleans, counts only (no secret shown)
-	bin/litellm-check.sh
 
 # ——— One-shot maintenance playbooks ———
 

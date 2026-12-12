@@ -220,13 +220,12 @@ sudo chown -R "$USER:$USER" .
 ### `argument 'pull' is of type <class 'str'> ... not a valid boolean`
 
 The VM's distro ansible-core brings an older `community.docker` (3.7.0 on Ubuntu
-24.04) that does not know `pull: missing`, used by `open_webui`, `portainer` and
-`litellm`. `make smoke-replay` therefore cannot validate these roles; a failure or a
+24.04) that does not know `pull: missing`, used by `open_webui` and `portainer`.
+`make smoke-replay` therefore cannot validate these roles; a failure or a
 pass of that target says nothing about them. Upgrading the VM's collections is out
 of scope so far.
 
-The results recorded for these roles (e.g.
-`docs/missions/2026-11-28-litellm-local/report.md`) come from a host-venv SSH driver:
+The results recorded for these roles in their mission reports come from a host-venv SSH driver:
 run the host's `.venv/bin/ansible-playbook` (the laptop's collections) against the
 smoke VM over SSH:
 
@@ -251,7 +250,7 @@ EOF
 ANSIBLE_CONFIG=test/smoke/ansible.cfg .venv/bin/ansible -i "$INV" local -m ansible.builtin.command -a hostname
 # 4. play, with the same dummy vault_* values as test/smoke/Vagrantfile in a vars file
 cd "$COPY" && ANSIBLE_CONFIG=$COPY/test/smoke/ansible.cfg \
-  "$OLDPWD/.venv/bin/ansible-playbook" -i "$INV" playbook.yml --tags litellm -e @"$STUBS"
+  "$OLDPWD/.venv/bin/ansible-playbook" -i "$INV" playbook.yml --tags open-webui -e @"$STUBS"
 ```
 
 ### "Name `smoke_default` of domain about to create is already taken"

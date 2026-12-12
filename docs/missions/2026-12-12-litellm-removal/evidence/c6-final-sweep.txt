@@ -1,0 +1,60 @@
+# C6 final sweep — before step 2, 2026-12-12T17:48:35Z
+Excluded from find (by design or not runtime): /var/lib/docker, ~/Workspace, Typora drafts, user and root trash, ~/.cache, ~/.claude, ~/snap (browser), ~/.vscode, Python site-packages/.venv, pnpm.
+
+$ sudo -n find / -xdev \( -path /var/lib/docker -o -path /home/xgueret/Workspace -o -path /home/xgueret/.config/Typora -o -path /proc -o -path /home/xgueret/.local/share/Trash -o -path /root/.local/share/Trash -o -path /home/xgueret/.cache -o -path /home/xgueret/.claude -o -path /home/xgueret/snap -o -path /home/xgueret/.vscode \) -prune -o -iname '*litellm*' -print 2>/dev/null | grep -v -e /site-packages/ -e /.venv -e pnpm
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gateway
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-12-litellm-removal
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-07-litellm-groq-drop-params
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-admin-user
+/home/xgueret/.password-store/litellm
+/var/lib/libvirt/qemu/domain-2-smoke-litellm-admin-
+(exit=0)
+
+$ sudo -n grep -rIl -i litellm /etc
+/etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files
+(exit=0)
+
+$ sudo -n ls -1 /etc/apparmor.d/libvirt/ | grep 18e603ff
+libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880
+libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files
+(exit=0)
+
+$ sudo -n ls -1 /var/lib/libvirt/qemu/ | grep -i litellm
+domain-2-smoke-litellm-admin-
+(exit=0)
+
+$ virsh -c qemu:///system list --all --uuid | grep -c 18e603ff
+0
+(exit=1)
+
+$ virsh -c qemu:///system list --all --name | grep -ic litellm
+0
+(exit=1)
+
+# C6 final sweep — after step 2, 2026-12-12T17:48:58Z
+
+$ sudo -n find / -xdev \( -path /var/lib/docker -o -path /home/xgueret/Workspace -o -path /home/xgueret/.config/Typora -o -path /proc -o -path /home/xgueret/.local/share/Trash -o -path /root/.local/share/Trash -o -path /home/xgueret/.cache -o -path /home/xgueret/.claude -o -path /home/xgueret/snap -o -path /home/xgueret/.vscode \) -prune -o -iname '*litellm*' -print 2>/dev/null | grep -v -e /site-packages/ -e /.venv -e pnpm
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-bare-gateway
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-12-litellm-removal
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-07-litellm-groq-drop-params
+/home/xgueret/.local/share/laptop-bootstrap-agent/2026-12-08-litellm-admin-user
+/home/xgueret/.password-store/litellm
+(exit=0)
+
+$ sudo -n grep -rIl -i litellm /etc
+(exit=1)
+
+$ sudo -n ls -1 /etc/apparmor.d/libvirt/ | grep 18e603ff
+libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880
+(exit=0)
+
+$ sudo -n ls -1 /var/lib/libvirt/qemu/ | grep -i litellm
+(exit=1)
+
+$ virsh -c qemu:///system list --all --uuid | grep -c 18e603ff
+0
+(exit=1)
+
+$ virsh -c qemu:///system list --all --name | grep -ic litellm
+0
+(exit=1)

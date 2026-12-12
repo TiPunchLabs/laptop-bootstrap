@@ -1,0 +1,16 @@
+# C4 H17/H21 2026-12-12T17:28:19Z
+$ sudo -n trash-rm /opt/litellm
+(exit=0)
+$ sudo -n trash-list | grep -i litellm
+2026-12-12 13:27:30 /etc/litellm
+2026-12-12 13:27:39 /usr/local/sbin/litellm-firewall
+2026-12-12 13:27:39 /etc/systemd/system/litellm-firewall.service
+$ sudo -n trash /var/log/libvirt/qemu/smoke-litellm-local_default.log
+(exit=0)
+$ sudo -n trash /var/log/libvirt/qemu/smoke-litellm-admin-invite_default.log
+(exit=0)
+$ sudo -n trash /var/log/libvirt/qemu/smoke-litellm-bare-gateway_default.log
+(exit=0)
+$ sudo -n sh -c ls /var/log/libvirt/qemu/ | grep -ic litellm
+0
+(exit=1)

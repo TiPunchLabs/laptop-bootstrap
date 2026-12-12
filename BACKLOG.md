@@ -140,24 +140,14 @@ Optional; none of these blocks anything.
   with it (same container name, a second server, an agent on `0.0.0.0:9001`):
   removing the role there is no longer optional cleanup.
 
-### LiteLLM — old volume `litellm_pgdata` kept for rollback
-- Detached by the blank-gateway rebuild (mission `2026-12-08-litellm-bare-gateway`),
-  holds the compose-era virtual keys. Remove it (`docker volume rm`, owner) once the
-  Terraform-managed catalogue is accepted and no rollback is wanted.
-- Same mission: the `never` tag on the `litellm` include is kept; removing it (LiteLLM
-  in full runs) is an owner decision now that the compose takeover is over.
-- `open_webui` and `portainer` compare `env` with the module default (only added
-  variables recreate the container); `litellm` now uses `comparisons: env: strict`
-  after a removed variable stayed in place on the smoke VM.
-
 ### Ollama listens on every interface
 - `ollama.service` drop-in sets `OLLAMA_HOST=0.0.0.0`, so the unauthenticated
   Ollama API is reachable from the LAN. Open WebUI's container needs it on the
   Docker bridge only (`172.17.0.1`); narrowing it is an owner decision (the host
   `ollama` CLI then needs `OLLAMA_HOST` too). Not managed by this repo. Source: `docs/missions/2026-11-05-open-webui/`.
-- Seen again during mission `2026-11-28-litellm-local`: Ollama listens on `*:11434`,
-  unfiltered on the LAN. Consider binding it to the docker bridge or loopback, or a
-  `DOCKER-USER`/`INPUT` filter. LiteLLM reaches it through `host.docker.internal`.
+- Seen again on 2026-11-28: Ollama listens on `*:11434`, unfiltered on the LAN.
+  Consider binding it to the docker bridge or loopback, or a `DOCKER-USER`/`INPUT`
+  filter.
 
 ### Unmanaged Open WebUI leftovers on the laptop
 - Volume `brain-rag_open-webui` (1.0 G, holds a `webui.db`, compose project
