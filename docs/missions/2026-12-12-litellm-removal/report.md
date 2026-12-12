@@ -1,7 +1,7 @@
 # Report — mission 2026-12-12-litellm-removal (steps C0-C5 and close)
 
 Verdict: PASS — AC1-AC7 VERIFIED. Review-1 returned PASS_WITH_RESERVATIONS on `daddbd6`, and its finding F1 is closed (see Close-out). The owner still has to merge PR #80; that step and the follow-ups listed in Close-out are owner actions, not open criteria.
-Version: __HEAD__ (head of PR #80 for the content; only the next commit, which sets this line, follows it)
+Version: d633830 (head of PR #80 for the content; only the next commit, which sets this line, follows it)
 
 ## Executive summary
 
