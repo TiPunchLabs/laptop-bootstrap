@@ -1,7 +1,7 @@
 # Report — mission 2026-12-12-litellm-removal (steps C0-C4)
 
 Verdict: PARTIAL — AC1-AC6 VERIFIED. AC7 (Codex review, step C5) has not run yet; the mission is complete for C0-C4.
-Version: __HEAD__ (head of PR #80 for the content; only the next commit, which sets this line, follows it)
+Version: 7f37c51 (head of PR #80 for the content; only the next commit, which sets this line, follows it)
 
 ## Executive summary
 
