@@ -1,7 +1,7 @@
-# Report — mission 2026-12-12-litellm-removal (steps C0-C4)
+# Report — mission 2026-12-12-litellm-removal (steps C0-C5 and close)
 
-Verdict: PARTIAL — AC1-AC6 VERIFIED. AC7 (Codex review, step C5) has not run yet; the mission is complete for C0-C4.
-Version: 7f37c51 (head of PR #80 for the content; only the next commit, which sets this line, follows it)
+Verdict: PASS — AC1-AC7 VERIFIED. Review-1 returned PASS_WITH_RESERVATIONS on `daddbd6`, and its finding F1 is closed (see Close-out). The owner still has to merge PR #80; that step and the follow-ups listed in Close-out are owner actions, not open criteria.
+Version: __HEAD__ (head of PR #80 for the content; only the next commit, which sets this line, follows it)
 
 ## Executive summary
 
@@ -66,21 +66,31 @@ Version: 7f37c51 (head of PR #80 for the content; only the next commit, which se
 | AC5 | `git worktree list`, `git branch -a`, `git ls-remote origin` | no litellm worktree or branch except this mission's `chore/remove-litellm`; other 4 worktrees listed unchanged | VERIFIED |
 | AC5 | main checkout snapshot, vault file sha256 | snapshot equal to baseline; `group_vars/all/vault/main.yml: OK` | VERIFIED |
 | AC6 | decision items: no dump; litellm-terraform trashed; P1-P8 trashed, K1-K3 kept; homelab untouched | `evidence/c3-commands.txt`, `c2-host-after.txt` `pass-names` lists only K1-K3; no homelab command run | VERIFIED |
-| AC7 | Codex review | not run in this step (C5) | NOT_VERIFIED |
+| AC7 | Codex review | `review-1.md` (pilot, untracked in this folder): PASS_WITH_RESERVATIONS on `daddbd6`, F1 minor, closed in Close-out | VERIFIED |
 
 Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.txt`, `c2-a-commands.txt`, `c2-bc-commands.txt`, `docker-user-diff.txt`, `c3-commands.txt`, `c4-smoke-down.txt`, `c4-commands.txt`, `c4-h17-h21.txt`, `c4-branches.txt`. C1 check logs are in `~/.local/share/laptop-bootstrap-agent/2026-12-12-litellm-removal/c1-*.log`. No file contains a secret value.
 
 ## Deviations, risks and limitations
 
-- Trash content holds live secrets: the trashed `litellm-terraform/terraform.tfstate*` probably holds the provider API keys in plaintext (TF_VAR inputs; K1-K3 are still valid, not revoked), not only dead virtual keys. `~/backups/litellm` holds the old DB dump. Neither was opened to check. Recommendation: the owner purges these two entries from the user trash (`trash-rm`) soon.
+- (Superseded by Close-out: the user trash was emptied at 17:29:16Z.) Trash content held live secrets: the trashed `litellm-terraform/terraform.tfstate*` probably holds the provider API keys in plaintext (TF_VAR inputs; K1-K3 are still valid, not revoked), not only dead virtual keys. `~/backups/litellm` holds the old DB dump. Neither was opened to check. Recommendation: the owner purges these two entries from the user trash (`trash-rm`) soon.
 - Irreversible, as confirmed at G1: volumes `litellm_pgdata_v2` and `litellm_pgdata`, and the H20 VM disk.
-- Recoverable from the trash until it is emptied: `/etc/litellm`, the unit and filter script, and the H21 logs (root's trash). In the user's trash: `~/backups/litellm` (old dump with old virtual keys), `litellm-terraform` (tfstate with virtual key material), P1-P8 `.gpg` files, W1 and W2 with their untracked review files. Emptying the trash makes these final, and it is also what removes the key material.
+- (Superseded by Close-out for the user trash.) Recoverable from the trash until it is emptied: `/etc/litellm`, the unit and filter script, and the H21 logs (root's trash). In the user's trash: `~/backups/litellm` (old dump with old virtual keys), `litellm-terraform` (tfstate with virtual key material), P1-P8 `.gpg` files, W1 and W2 with their untracked review files. Emptying the trash makes these final, and it is also what removes the key material.
 - Smoke-replay was not run for C1. The change only removes code, and the guide states that `make smoke-replay` cannot validate the Docker roles anyway. Lint, syntax and CI are not a laptop proof. On the laptop, an untagged `make play` already skipped `litellm` (`never`), so the playbook's laptop behaviour is unchanged.
 - Empty directory `~/.password-store/litellm/keys/` remains (not in the manifest).
-- Post-cleanup sweep (`sudo find / -xdev -iname '*litellm*'` with the C0 excludes, `sudo grep -rIl -i litellm /etc`) found two libvirt leftovers of the destroyed W2 VM. They were not in the manifest, were not confirmed at G1, and were not removed: `/var/lib/libvirt/qemu/domain-2-smoke-litellm-admin-/` (`master-key.aes`, stale `monitor.sock`) and `/etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files`. The other hits are kept by design: `~/.local/share/laptop-bootstrap-agent/*litellm*` (mission history) and `~/.password-store/litellm` (K1-K3).
+- (Superseded by Close-out: both leftovers removed after the owner's go.) Post-cleanup sweep (`sudo find / -xdev -iname '*litellm*'` with the C0 excludes, `sudo grep -rIl -i litellm /etc`) found two libvirt leftovers of the destroyed W2 VM. They were not in the manifest, were not confirmed at G1, and were not removed: `/var/lib/libvirt/qemu/domain-2-smoke-litellm-admin-/` (`master-key.aes`, stale `monitor.sock`) and `/etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files`. The other hits are kept by design: `~/.local/share/laptop-bootstrap-agent/*litellm*` (mission history) and `~/.password-store/litellm` (K1-K3).
 - The repository is public. The committed evidence lists this laptop's container, volume, image and libvirt names, and the LAN source 192.168.10.70 (already public in `group_vars/all/vars.yml`). There are no secrets in it. Pushed history was not rewritten.
 - Untracked LiteLLM files in the main checkout (`audit-litellm.md`, untracked mission files) were not touched, by rule.
 - `~/Workspace/103-apprentissage/.../.envrc` still points to the missing pass entry `litellm/keys/formation` (already dangling before this mission).
+
+## Close-out (owner go D-LB-LITELLM-CLOSE, 2026-12-12T17:47:53Z)
+
+Evidence: `evidence/c6-trash-and-libvirt.txt`, `evidence/c6-final-sweep.txt` (names only, every command with its exit status).
+
+- Step 1, user trash purge of `litellm-terraform` and `~/backups/litellm`: nothing left to purge. At 17:48:51Z `trash-list` was empty (0 lines, exit 0), `~/.local/share/Trash/info` held 0 entries, and both original paths were absent. `files/` and `info/` were last modified at 17:29:16Z, after the last C4 command (17:28:31Z). This session ran no `trash-empty` and no `trash-rm` on the user trash, so the cause is an empty-trash action outside this session. Consequence: everything this mission put in the user trash is now permanently deleted (litellm-terraform with its tfstate, `~/backups/litellm`, P1-P8 `.gpg` files, W1/W2 with their untracked review files). The secret-bearing items are gone, which is what this step was for. `~/.local/share/Trash/expunged/` holds 4 unrelated entries from 2025-11-03 and 2026-11-07.
+- Step 2, W2 VM leftovers: checked that nothing uses them. No libvirt domain has UUID `18e603ff…` or a litellm name (count 0), no `qemu-system` process runs (`ps -eo comm`: 0), AppArmor has no loaded profile for it (`aa-status`: 0), and `fuser` on `monitor.sock` found no user (exit 1). The `pgrep -c` count of 1 was a self-match on its own `bash -c` command line (noted in the evidence). Then `sudo trash /var/lib/libvirt/qemu/domain-2-smoke-litellm-admin-` and `sudo trash /etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880.files`, both exit 0, both now in root's trash.
+- F1 (review-1) closed: `evidence/c6-final-sweep.txt` records the sweep commands, outputs and exit statuses before and after step 2. After step 2, `find` returns only kept-by-design paths (`~/.local/share/laptop-bootstrap-agent/*litellm*` mission history, `~/.password-store/litellm` holding K1-K3), `grep -rIl -i litellm /etc` is empty (exit 1), and `/var/lib/libvirt/qemu/` has no litellm entry (exit 1).
+- Remaining, not removed: `/etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880`. This is the per-VM AppArmor profile of the destroyed W2 VM, the sibling of the `.files` file. It holds no litellm string and is not loaded, but it was not in the owner's go, so it stays until the owner decides. Command if wanted: `sudo trash /etc/apparmor.d/libvirt/libvirt-18e603ff-070e-41b2-b3cc-d0a3c5b6c880`.
+- The pilot's `review-1.md` and `review-brief-1.md` were left untracked, as written by the pilot ("no other change").
 
 ## Repository and infrastructure state
 
@@ -93,5 +103,4 @@ Evidence files (this folder, `evidence/`): `c2-host-before.txt`, `c2-host-after.
 
 ## Recommended next action
 
-- C5: Codex review of the PR #80 diff and of `evidence/` (pilot).
-- Owner: merge PR #80 after the review; remove the `vault_litellm_*` values from the vault; purge the trashed tfstate and `~/backups/litellm` (live provider keys); empty the rest of the trash when no rollback is wanted; decide on the two libvirt leftovers.
+- Owner: merge PR #80; remove the `vault_litellm_*` values from the vault; decide on the remaining AppArmor profile; root's trash (`/etc/litellm`, unit, filter script, libvirt logs and leftovers) can be emptied when no rollback is wanted.
