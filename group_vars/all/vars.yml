@@ -33,25 +33,3 @@ open_webui_url: "https://openwebui.internal"
 # two lines. See roles/portainer/README.md.
 portainer_bind_address: "0.0.0.0"
 portainer_allowed_sources: ["192.168.10.70"]
-
-# LiteLLM (roles/litellm): blank gateway on Postgres (mission
-# 2026-12-08-litellm-bare-gateway). Startup secrets only, vault aliases; empty
-# until the owner fills the vault_litellm_* entries (role README → Secrets); the
-# role then fails closed. No model list and no provider key: models, aliases and
-# virtual keys are created through the API (Terraform). The role only runs with
-# --tags litellm (make play-litellm), see roles/bootstrap/tasks/main.yml.
-litellm_master_key: "{{ vault_litellm_master_key | default('') }}"
-litellm_salt_key: "{{ vault_litellm_salt_key | default('') }}"
-litellm_db_password: "{{ vault_litellm_db_password | default('') }}"
-litellm_ui_username: "{{ vault_litellm_ui_username | default('admin') }}"
-litellm_ui_password: "{{ vault_litellm_ui_password | default('') }}"
-# Dedicated volume of the 2026-12 rebuild. The previous one, litellm_pgdata
-# (compose-era data, old virtual keys), stays detached and untouched for a
-# rollback (role README → Rollback to the previous volume).
-litellm_db_volume_name: litellm_pgdata_v2
-# LAN exposure for the homelab Caddy only (design §7 step 7, role README → LAN
-# exposure): the role installs the LITELLM-INGRESS filter before publishing.
-litellm_bind_address: "0.0.0.0"
-litellm_allowed_sources: ["192.168.10.70"]
-# Admin UI: database proxy_admin only (role README → Admin UI login, step 7b done).
-litellm_disable_env_credential_login: true

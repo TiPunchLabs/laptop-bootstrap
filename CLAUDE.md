@@ -69,7 +69,7 @@ playbook.yml ── hosts: local, become: true
         │         keyring via role apt_keyring, deb822 source, one batched apt install
         └─ include_role, one tag each:                               (PATTERN B)
              libvirt · vagrant · git · docker · open_webui (open-webui) ·
-             portainer (portainer) · litellm (litellm, never) · devtools ·
+             portainer (portainer) · devtools ·
              postman_cli (postman-cli) ·
              obsidian · syncthing · cleanup_legacy (cleanup-legacy, cli-tools) ·
              cli_tools (cli-tools, mise)
@@ -104,16 +104,7 @@ keyring under `/usr/share/keyrings/` is never deleted (README → APT keyrings).
   `portainer-bootstrap` container (`no_log`); the real container never carries it. A
   non-loopback bind needs the mounted volume proven to have an admin, then installs its own filter (unit `portainer-firewall`); this laptop publishes
   `0.0.0.0:9443` for the homelab Caddy only. Ops: `roles/portainer/README.md`.
-- `litellm`: LiteLLM proxy + Postgres as two containers (`litellm`, `litellm-db`) on network
-  `litellm`, images pinned by digest, depends on `docker`. Loopback `127.0.0.1:4000` by
-  default; blank gateway: startup secrets only, no model list or provider key,
-  `store_model_in_db: true` (models, keys and app rights belong to Terraform through the
-  API). Volume `litellm_pgdata_v2` on this laptop (old `litellm_pgdata` kept detached for
-  rollback). A non-loopback bind installs its own filter (unit `litellm-firewall`).
-  Untagged runs skip it (`never`). Filtered check: `make litellm-check`. Legacy owner-run
-  scripts `bin/litellm-cutover-backup.sh`, `bin/litellm-rollback.sh` (compose era). Ops:
-  `roles/litellm/README.md`.
-- `docker_port_filter`: internal, imported by `open_webui`, `portainer` and `litellm`; one
+- `docker_port_filter`: internal, imported by `open_webui` and `portainer`; one
   DOCKER-USER chain + boot-time unit per caller. The units start in parallel at boot:
   the shared `DOCKER-USER` creation must stay race-free (create, then accept an
   existing chain), or a failed unit keeps `docker.service` down (`RequiredBy`).
