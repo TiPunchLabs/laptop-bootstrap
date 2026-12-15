@@ -22,3 +22,8 @@ bootstrap_packages:
   - kubetail
   - imagemagick
   - python3-debian  # required by ansible.builtin.deb822_repository
+  - build-essential
+  - ffmpeg
+  - mpv
+  - audacity
+  - kdenlive
