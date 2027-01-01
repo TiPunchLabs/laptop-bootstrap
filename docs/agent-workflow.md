@@ -326,30 +326,29 @@ Version: <reviewed version, as given in the prompt or the brief>
 - … (why)
 ## Reservations
 - …
+END OF REVIEW
 ```
+
+The title, `VERDICT:` and `Version:` are the first three non-empty lines. `END OF REVIEW`
+is the last one: a review without it is an interrupted write.
 
 ### 5.6 After the review
 
 Only when Codex has finished: `lb-review` is `idle` or `done`, or its pane is gone. A
 timeout of §5.4 or a `working`/`blocked` state is not the end (§5.7). Then check that
-the review is complete and names this attempt's version, and copy it unchanged. `-p`
-keeps its date for the `fresh` check below; `--update=none` never overwrites an earlier
-review, and `cmp` then reports the difference.
+the review is complete and names this attempt's version, and copy it unchanged. If only
+the saved copy is left (`/tmp` does not survive a reboot), that copy is checked instead.
+`-p` keeps the date for the `fresh` check below; `--update=none` never overwrites an
+earlier review, and `cmp` then reports the difference.
 
 ```bash
-review_ok() {  # review_ok <file>: one verdict, this version, every section, text after the last heading
-  local h
-  for h in Findings 'AC check' 'Commands run' 'Not checked' Reservations; do
-    grep -qx "## $h" "$1" || return 1
-  done
-  [ "$(grep -cxE 'VERDICT: (PASS|PASS_WITH_RESERVATIONS|CHANGES_REQUESTED|BLOCKED)' "$1")" = 1 ] \
-    && [ -s "$E/version-$N.txt" ] \
-    && [ "$(grep '^Version: ' "$1")" = "Version: $(cat "$E/version-$N.txt")" ] \
-    && [[ $(grep -v '^[[:space:]]*$' "$1" | tail -n 1) != '## '* ]]
-}
-review_ok "$OUT" || { echo "STOP: review missing, incomplete or for another version" >&2; exit 1; }
-cp -p --update=none "$OUT" "$M/review-$N.md"; cmp "$OUT" "$M/review-$N.md" \
-  || { echo "STOP: review not copied" >&2; exit 1; }
+F="$OUT"; [ -e "$F" ] || F="$M/review-$N.md"
+L=$(grep -v '^[[:space:]]*$' "$F") && V=$(cat "$E/version-$N.txt") && [ -n "$V" ] \
+  && sed -n 2p <<<"$L" | grep -qxE 'VERDICT: (PASS|PASS_WITH_RESERVATIONS|CHANGES_REQUESTED|BLOCKED)' \
+  && [ "$(sed -n 3p <<<"$L")" = "Version: $V" ] && [ "$(tail -n 1 <<<"$L")" = "END OF REVIEW" ] \
+  || { echo "STOP: review missing, incomplete or for another version" >&2; exit 1; }
+[ "$F" != "$OUT" ] || { cp -p --update=none "$OUT" "$M/review-$N.md"; cmp "$OUT" "$M/review-$N.md"; } \
+  || { echo "STOP: $M/review-$N.md differs from the review" >&2; exit 1; }
 ```
 
 Then check:
@@ -361,7 +360,7 @@ test "$M/review-$N.md" -nt "$M/review-brief-$N.md" && echo fresh
 git -C "$W" status --short
 ```
 
-- `idle`/`done` is not a verdict: parse `VERDICT:` from the file and cross-check
+- `idle`/`done` is not a verdict: parse `VERDICT:` from the header and cross-check
   at least one finding or AC claim against the code yourself.
 - `PASS` or `PASS_WITH_RESERVATIONS` → report. `CHANGES_REQUESTED` → fix, next
   brief (§3 step 6). `BLOCKED` → resolve the cause or report `BLOCKED`.
@@ -426,12 +425,13 @@ replies with the path, the verdict and the decisions needed.
 3. Continue from **Next step**:
    - Reviewer alive and `working` → wait; do not resend, do not read `$OUT` yet.
      `blocked` or `unknown` → §5.7.
-   - Reviewer finished or gone, and `$OUT` or `review-N.md` is newer than
-     `review-brief-N.md` → process it (§5.6). `/tmp` does not survive a reboot: if only
-     `review-N.md` is left, set `OUT="$M/review-$N.md"` first, the same checks apply.
-   - Reviewer gone, and no review that passes the checks of §5.6 → set a leftover `$OUT`
-     aside (`mv -n "$OUT" "$OUT.$(date +%s)"`), take a new snapshot (§5.2), start Codex
-     again (§5.3) and send the same brief.
+   - Reviewer finished or gone → §5.6, which also handles a lone `review-N.md`. If it stops:
+     - `review-N.md` differs from the review: an interrupted copy. Move it to `$E`, then
+       repeat §5.6.
+     - No valid review, reviewer still there → §5.7 (ask once).
+     - No valid review, reviewer gone → move what is left out of the way, then take a new
+       snapshot (§5.2), start Codex again (§5.3) and send the same brief:
+       `for f in "$OUT" "$M/review-$N.md"; do [ ! -e "$f" ] || mv -n "$f" "$E/${f##*/}.$(date +%s)"; done`
    - State contradicts reality (unknown changes, missing worktree) → stop and ask.
 4. Append a `resumed` line to the Log.
 
