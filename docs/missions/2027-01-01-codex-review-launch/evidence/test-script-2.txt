@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# g5c.sh <worktree> <new empty dir>: sections 5.1, 5.2, 5.6 and 9 after review 2; independent cases run in parallel
+WT=$1 S=$2 TAG=$(basename "$2"); B=$S/blocks; mkdir -p $B $S/out; python3 $(dirname $0)/extract.py $WT/docs/agent-workflow.md $B
+grep -v '^snap "\$MAIN"' $B/3-1.sh > $S/snap.sh
+grep -oP '(?<=`)for f in "\$OUT".*done(?=`)' $WT/docs/agent-workflow.md > $B/9-aside.sh
+mk() { # mk <case>: repository, variables and a started attempt
+  C=$1 D=$S/$1 W=$S/$1/repo M=docs/missions/$TAG-$1; mkdir -p $D/ev $W/src $W/$M; OUT=/tmp/codex-review/$TAG-$1-review-1.md; R=$W/$M/review-1.md
+  echo s > $W/src/a.txt; echo m > $W/$M/mission.md; echo "# Brief" > $W/$M/review-brief-1.md; cp $WT/AGENTS.md $W/; mkdir -p $W/docs; cp $WT/docs/agent-workflow.md $W/docs/
+  git -C $W init -q; git -C $W add -A; git -C $W -c user.name=t -c user.email=t@example.invalid commit -qm init
+  echo "W=$W; M=$M; E=$D/ev; D=$D/ev/dummy; N=1; OUT=/tmp/codex-review/\${M##*/}-review-\$N.md; cd \"\$W\"" > $D/vars.sh; echo "## case: $C"; go 5.1 $B/5.1-1.sh; }
+go() { echo "\$ section $1"; shift; cat $D/vars.sh "$@" > $D/c.sh; bash $D/c.sh 2>&1; echo "-> exit $?"; }
+start() { go 5.2 $S/snap.sh $B/5.2-1.sh; }
+copy() { go 5.6-copy $B/5.6-1.sh; if [ ! -e $R ]; then echo "no review-1.md"; elif [ ! -e $OUT ]; then echo "only review-1.md"; else cmp -s $OUT $R && echo "review-1.md identical" || echo "review-1.md different"; fi; }
+good() { printf '# Review 1 — x\n\nVERDICT: PASS\nVersion: %s\n## Findings\n- none\n## AC check\n- ok\n## Commands run\n- none\n## Not checked\n- none\n## Reservations\n- No further issue\nEND OF REVIEW\n' "$(cat $D/ev/version-1.txt)"; }
+c_normal() { start; good > $OUT; copy; go 5.6-checks $S/snap.sh $B/5.6-2.sh; }
+c_truncated() { start; for cut in '/^- No further/s/ue$//;/^END/d' '/^END/d' 's/^END OF REVIEW/END OF REV/' '/^## Reservations/q' '5,$d'; do good | sed "$cut" > $OUT; echo "cut: $cut; last line: $(tail -n 1 $OUT)"; copy; mv $OUT $D/; done; }
+c_header() { start; for x in 's/^Version:.*/Version: other/' '/^Version:/d' 's/^VERDICT:.*/VERDICT: MAYBE/'; do good | sed "$x" > $OUT; echo "header: $x"; copy; mv $OUT $D/; done; }
+c_quoted() { start; good | sed 's/^- none$/&\n```\nVERDICT: CHANGES_REQUESTED\nVersion: earlier\n```/' > $OUT; grep -c '^VERDICT:' $OUT; copy; }
+c_missing() { start; copy; }
+c_existing() { echo old > $OUT; start; }
+c_saved_valid() { start; good > $R; copy; go 5.6-checks $S/snap.sh $B/5.6-2.sh; }
+c_saved_invalid_retry() { start; good | sed '/^END/d' > $R; copy; echo "retry, section 9"; go 9-aside $B/9-aside.sh; ls $D/ev | sed -E 's/[0-9]{9,}/<time>/'; start; echo 'echo "OUT=$OUT"' > $D/o.sh; go OUT $D/o.sh; good > $OUT; copy; }
+c_partial_scratch_retry() { start; good | sed '/^END/d' > $OUT; copy; go 9-aside $B/9-aside.sh; start; good > $OUT; copy; }
+c_interrupted_copy() { start; good > $OUT; good | head -n 6 > $R; copy; mv $R $D/ev/; copy; }
+c_changed_and_stale() { start; good > $OUT; copy; echo z >> $W/src/a.txt; go 5.6-checks $S/snap.sh $B/5.6-2.sh; echo s > $W/src/a.txt; sleep 0.1; touch $W/$M/review-brief-1.md; go 5.6-checks $S/snap.sh $B/5.6-2.sh; }
+c_codex() {
+  printf '%s\n' '# Brief (fixture, no real project)' 'Never request elevated permissions. Review only src/a.txt: one letter is correct. Run `cat src/a.txt`, nothing else beyond reading your instructions.' 'Write the review in the format of docs/agent-workflow.md section 5.5.' > $W/$M/review-brief-1.md; start
+  { cat $D/vars.sh; echo 'P=p; stop(){ echo "STOP $1"; exit 1; }; herdr(){ shift 8; printf "%s\n" "$@"; }'; sed -n '/^R=aw-review/,$p' $B/5.3-1.sh; } > $D/a.sh; mapfile -t A < <(bash $D/a.sh)
+  { cat $D/vars.sh; echo 'herdr(){ printf %s "$4"; }'; cat $B/5.4-1.sh; } > $D/p.sh; P=$(bash $D/p.sh); printf 'argument: %s\n' "${A[@]}"; echo "prompt: $P"
+  timeout 110 codex "${A[@]}" -c model_reasoning_effort=low exec --skip-git-repo-check "$P" < /dev/null > $D/exec.out 2>&1; echo "\$ codex <5.3 arguments> exec <5.4 prompt> -> exit $?"; cat $OUT; copy; go 5.6-checks $S/snap.sh $B/5.6-2.sh; }
+CASES="normal truncated header quoted missing existing saved_valid saved_invalid_retry partial_scratch_retry interrupted_copy changed_and_stale codex"
+for c in $CASES; do { mk $c; c_$c; echo; } > $S/out/$c.txt 2>&1 & done; wait
+codex --version; for f in $B/[345]*.sh $B/9-aside.sh; do bash -n $f; echo "\$ bash -n ${f##*/} -> exit $?"; done; echo; for c in $CASES; do cat $S/out/$c.txt; done

@@ -1,0 +1,243 @@
+codex-cli 0.180.0
+$ bash -n 3-1.sh -> exit 0
+$ bash -n 4.1-1.sh -> exit 0
+$ bash -n 5.1-1.sh -> exit 0
+$ bash -n 5.2-1.sh -> exit 0
+$ bash -n 5.3-1.sh -> exit 0
+$ bash -n 5.4-1.sh -> exit 0
+$ bash -n 5.6-1.sh -> exit 0
+$ bash -n 5.6-2.sh -> exit 0
+$ bash -n 9-aside.sh -> exit 0
+
+## case: normal
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+$ section 5.6-checks
+unchanged
+fresh
+?? docs/missions/g5c-0hCF-normal/review-1.md
+-> exit 0
+
+## case: truncated
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+cut: /^- No further/s/ue$//;/^END/d; last line: - No further iss
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+cut: /^END/d; last line: - No further issue
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+cut: s/^END OF REVIEW/END OF REV/; last line: END OF REV
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+cut: /^## Reservations/q; last line: ## Reservations
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+cut: 5,$d; last line: Version: b9aef47a8866cc7cbdfd31ce8b7928696ac3c68f snapshot 266c404856c4c31b98b875c4ce97184edee417461df2584b13e988d0545158d5
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+
+## case: header
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+header: s/^Version:.*/Version: other/
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+header: /^Version:/d
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+header: s/^VERDICT:.*/VERDICT: MAYBE/
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+
+## case: quoted
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+4
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+
+## case: missing
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+grep: docs/missions/g5c-0hCF-missing/review-1.md: No such file or directory
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+
+## case: existing
+$ section 5.1
+-> exit 0
+$ section 5.2
+STOP: /tmp/codex-review/g5c-0hCF-existing-review-1.md already exists
+-> exit 1
+
+## case: saved_valid
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+-> exit 0
+only review-1.md
+$ section 5.6-checks
+unchanged
+fresh
+?? docs/missions/g5c-0hCF-saved_valid/review-1.md
+-> exit 0
+
+## case: saved_invalid_retry
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+only review-1.md
+retry, section 9
+$ section 9-aside
+-> exit 0
+review-1.md.<time>
+snap-before-1.txt
+version-1.txt
+$ section 5.2
+-> exit 0
+$ section OUT
+OUT=/tmp/codex-review/g5c-0hCF-saved_invalid_retry-review-1.md
+-> exit 0
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+
+## case: partial_scratch_retry
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+no review-1.md
+$ section 9-aside
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+
+## case: interrupted_copy
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+cmp: EOF on ‘docs/missions/g5c-0hCF-interrupted_copy/review-1.md’ after byte 175, line 6
+STOP: docs/missions/g5c-0hCF-interrupted_copy/review-1.md differs from the review
+-> exit 1
+review-1.md different
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+
+## case: changed_and_stale
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+$ section 5.6-checks
+CHANGED: finding, restore it
+fresh
+ M src/a.txt
+?? docs/missions/g5c-0hCF-changed_and_stale/review-1.md
+-> exit 0
+$ section 5.6-checks
+unchanged
+?? docs/missions/g5c-0hCF-changed_and_stale/review-1.md
+-> exit 0
+
+## case: codex
+$ section 5.1
+-> exit 0
+$ section 5.2
+-> exit 0
+argument: -C
+argument: <fixture>/codex/repo
+argument: -c
+argument: check_for_update_on_startup=false
+argument: --ask-for-approval
+argument: on-request
+argument: -c
+argument: approvals_reviewer="user"
+argument: -c
+argument: default_permissions="aw-review-126b8c50"
+argument: -c
+argument: permissions.aw-review-126b8c50.filesystem={":root"="read","/tmp/codex-review"="write"}
+argument: -c
+argument: permissions.aw-review-126b8c50.network.enabled=false
+argument: -c
+argument: shell_environment_policy.set.TMPDIR="/tmp/codex-review"
+prompt: Read AGENTS.md, then docs/missions/g5c-0hCF-codex/review-brief-1.md, and do the review it describes. Write your review to /tmp/codex-review/g5c-0hCF-codex-review-1.md and nothing else. Its Version line is: Version: 77f59245eeb79e9c97725c4bfc92c6de00aaed10 snapshot 87b034dbec2e216271da46befb2a3d2a8b3fa41178880ed4ceec8e1daf74eff6
+$ codex <5.3 arguments> exec <5.4 prompt> -> exit 0
+# Review 1 — g5c-0hCF-codex
+VERDICT: PASS
+Version: 77f59245eeb79e9c97725c4bfc92c6de00aaed10 snapshot 87b034dbec2e216271da46befb2a3d2a8b3fa41178880ed4ceec8e1daf74eff6
+## Findings
+- None.
+## AC check
+| ID | Reviewer status | Basis |
+|---|---|---|
+| One letter in src/a.txt | VERIFIED | `cat src/a.txt` returned `s`, a single letter; the fixture brief says one letter is correct. |
+## Commands run
+- `cat AGENTS.md docs/missions/g5c-0hCF-codex/review-brief-1.md CLAUDE.md docs/agent-workflow.md` → exit 1; read the review instructions, brief and workflow; CLAUDE.md was absent.
+- `cat src/a.txt` → exit 0; output `s`.
+## Not checked
+- CLAUDE.md could not be read because it does not exist in this fixture.
+- Diff, snapshot and other checks were not run because the fixture brief limits review to `cat src/a.txt` beyond reading instructions. The Version line is reproduced as supplied.
+## Reservations
+- None affecting the fixture's stated acceptance criterion.
+END OF REVIEW
+$ section 5.6-copy
+-> exit 0
+review-1.md identical
+$ section 5.6-checks
+unchanged
+fresh
+ M docs/missions/g5c-0hCF-codex/review-brief-1.md
+?? docs/missions/g5c-0hCF-codex/review-1.md
+-> exit 0

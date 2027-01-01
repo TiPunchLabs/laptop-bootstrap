@@ -1,0 +1,19 @@
+fix end of files.........................................................Passed
+trim trailing whitespace.................................................Passed
+check for merge conflicts................................................Passed
+check yaml...........................................(no files to check)Skipped
+detect private key.......................................................Passed
+Detect hardcoded secrets.................................................Passed
+shfmt................................................(no files to check)Skipped
+ShellCheck v0.10.0...................................(no files to check)Skipped
+Check Ansible Vault Encryption.......................(no files to check)Skipped
+Add YAML document start if missing...................(no files to check)Skipped
+Ansible-lint.............................................................Passed
+Terraform fmt........................................(no files to check)Skipped
+Terraform validate...................................(no files to check)Skipped
+Terraform validate with tflint.......................(no files to check)Skipped
+yamllint.............................................(no files to check)Skipped
+flake8...............................................(no files to check)Skipped
+[docs/codex-review-launch 18f1b4a] docs(agent-workflow): detect interrupted Codex reviews
+ 1 file changed, 23 insertions(+), 23 deletions(-)
+-> exit 0
