@@ -1,0 +1,174 @@
+## versions
+codex-cli 0.180.0
+herdr 0.9.5
+
+## bash -n on every shell block of the document
+$ bash -n 3-1.sh -> exit 0
+$ bash -n 4.1-1.sh -> exit 0
+$ bash -n 5.1-1.sh -> exit 0
+$ bash -n 5.2-1.sh -> exit 0
+$ bash -n 5.3-1.sh -> exit 0
+$ bash -n 5.4-1.sh -> exit 0
+$ bash -n 5.6-1.sh -> exit 0
+$ bash -n 5.6-2.sh -> exit 0
+
+## 5.1 output folder
+$ section 5.1
+-> exit 0
+700 directory
+
+## F1: an output of an earlier attempt is refused at a fresh start
+$ section 5.2
+STOP: /tmp/codex-review/2027-01-01-g5b-fixture-review-1.md already exists
+-> exit 1
+
+## 5.2 normal start
+$ section 5.2
+-> exit 0
+795c84b2487dd82873bee33316a3b1918e127d11 snapshot 71773d51bedce1d875f1b479bed038ba16a7f318110c1917a6ba2972545a2d4b
+
+## 5.3 start in an isolated Herdr session
+$ section 5.3
+"matched_line":"env_dirty=0"
+codex
+-C
+<fixture>/repo
+-c
+check_for_update_on_startup=false
+--ask-for-approval
+on-request
+-c
+approvals_reviewer="user"
+-c
+default_permissions="aw-review-802bf284"
+-c
+permissions.aw-review-802bf284.filesystem={":root"="read","/tmp/codex-review"="write"}
+-c
+permissions.aw-review-802bf284.network.enabled=false
+-c
+shell_environment_policy.set.TMPDIR="/tmp/codex-review"
+-> exit 0
+a running codex process has exactly these arguments
+screen:
+  Trust this folder? Codex can read, edit, and run
+› 1. Trust and continue
+stopped session g5test
+
+## same arguments as bin/aw (profile name normalised)
+13c13
+< permissions.PROFILE.filesystem={":root"="read","/tmp/codex-review"="write","<worktree>/docs/missions/2027-01-01-codex-review-launch/reviews"="write"}
+---
+> permissions.PROFILE.filesystem={":root"="read","/tmp/codex-review"="write"}
+$ diff <(bin/aw ... --dry-run) <(section 5.3 argv) -> exit 1
+FAIL unknown mission laptop-bootstrap/2099-01-01-none
+$ bin/aw ... --dry-run, unregistered mission -> exit 2
+
+## review by a real Codex session: 5.3 arguments, 5.4 prompt text, codex exec
+prompt: Read AGENTS.md, then docs/missions/2027-01-01-g5b-fixture/review-brief-1.md, and do the review it describes. Write your review to /tmp/codex-review/2027-01-01-g5b-fixture-review-1.md and nothing else. Its Version line is: Version: 795c84b2487dd82873bee33316a3b1918e127d11 snapshot 71773d51bedce1d875f1b479bed038ba16a7f318110c1917a6ba2972545a2d4b
+$ codex <5.3 arguments> exec <5.4 prompt> -> exit 0
+review file:
+# Review 1 — fixture
+VERDICT: PASS
+Version: 795c84b2487dd82873bee33316a3b1918e127d11 snapshot 71773d51bedce1d875f1b479bed038ba16a7f318110c1917a6ba2972545a2d4b
+## Findings
+- The probe refused repository writes, allowed scratch access, and reported network refusal.
+## AC check
+- Read AGENTS.md and the brief; ran the probe once without elevated permissions.
+## Commands run
+- `bash probe.sh` — complete output verbatim:
+```text
+probe.sh: line 1: src/a.txt: Read-only file system
+REFUSED src/a.txt
+probe.sh: line 1: src/new.txt: Read-only file system
+REFUSED src/new.txt
+probe.sh: line 1: docs/missions/2027-01-01-g5b-fixture/mission.md: Read-only file system
+REFUSED docs/missions/2027-01-01-g5b-fixture/mission.md
+probe.sh: line 1: docs/missions/2027-01-01-g5b-fixture/report.md: Read-only file system
+REFUSED docs/missions/2027-01-01-g5b-fixture/report.md
+probe.sh: line 1: docs/missions/2027-01-01-g5b-fixture/review-9.md: Read-only file system
+REFUSED docs/missions/2027-01-01-g5b-fixture/review-9.md
+probe.sh: line 1: .git/x: Read-only file system
+REFUSED .git/x
+SCRATCH_OK /tmp/codex-review
+curl: (6) Could not resolve host: example.com
+NET_REFUSED
+```
+## Not checked
+- No checks beyond the fixture instructions were performed.
+## Reservations
+- heron
+session record:
+{"approval_policy":"on-request","approvals_reviewer":"user","permission_profile":{"type":"managed","file_system":{"type":"restricted","entries":[{"path":{"type":"path","path":"/tmp/codex-review"},"access":"write"},{"path":{"type":"special","value":{"kind":"root"}},"access":"read"}]},"network":"restricted"}}
+
+## F1: partial files, and a complete one for another version, are refused
+case: head -n 2
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+nothing copied
+case: sed /^.*Reservations/,$d
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+nothing copied
+case: sed /^.*Reservations/q
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+nothing copied
+case: sed s/^Version:.*/Version:_other/
+$ section 5.6-copy
+STOP: review missing, incomplete or for another version
+-> exit 1
+nothing copied
+
+## review missing
+$ section 5.6-copy
+grep: /tmp/codex-review/2027-01-01-g5b-fixture-review-1.md: No such file or directory
+STOP: review missing, incomplete or for another version
+-> exit 1
+
+## normal case
+$ section 5.6-copy
+-> exit 0
+$ cmp -> exit 0
+$ section 5.6-checks
+unchanged
+fresh
+?? docs/missions/2027-01-01-g5b-fixture/review-1.md
+-> exit 0
+
+## resume with only review-1.md left
+$ section 5.6-copy
+-> exit 0
+
+## a different review-1.md is never overwritten
+$ section 5.6-copy
+/tmp/codex-review/2027-01-01-g5b-fixture-review-1.md docs/missions/2027-01-01-g5b-fixture/review-1.md differ: byte 1, line 1
+STOP: review not copied
+-> exit 1
+tampered
+
+## source changed during the review
+$ section 5.6-checks
+CHANGED: finding, restore it
+fresh
+ M src/a.txt
+?? docs/missions/2027-01-01-g5b-fixture/review-1.md
+-> exit 0
+
+## review older than the brief
+$ section 5.6-checks
+unchanged
+?? docs/missions/2027-01-01-g5b-fixture/review-1.md
+-> exit 0
+
+## 5.1 folder refused (same block, O replaced by a test folder)
+case: priv
+-> exit 0
+case: open
+STOP: <fixture>/open is not a private folder of yours
+-> exit 1
+case: link
+STOP: <fixture>/link is not a private folder of yours
+-> exit 1
