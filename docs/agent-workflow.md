@@ -26,7 +26,7 @@ when a version changes.
 |---|---|---|
 | User (owner) | Gives the objective and any extra authorization; answers decisions; trust/permission prompts; applies to the laptop; merges | — |
 | Claude Code | Orchestrates: inspects, writes `mission.md`, implements in isolation, runs checks, briefs Codex, fixes, writes `report.md`, updates `BACKLOG.md` | Acts on the real laptop, reads secrets, answers an agent's permission prompt, commits/pushes/merges without authorization |
-| Codex | Independent review of the diff and the evidence against the acceptance criteria; may rerun read-only checks | Edits files other than its review in `/tmp/codex-review/` (§5), runs anything against the laptop, uses the network |
+| Codex | Independent review of the diff and the evidence against the acceptance criteria; may rerun read-only checks | Edits files other than the one review file its brief names (here in `/tmp/codex-review/`, §5; in `<mission>/reviews/` when the pilot routes the review) and its scratch, runs anything against the laptop, uses the network |
 
 Claude Code does not stop for routine choices. It stops and asks only for: a
 structural decision not covered by the objective, an action above its permission
@@ -233,10 +233,14 @@ mkdir -p -m 700 "$O" && [ ! -L "$O" ] && [ -O "$O" ] && [ "$(stat -c %a "$O")" =
 
 ### 5.2 Snapshot (protects the work under review)
 
-With `snap` from §3 step 1:
+Before every prompt that starts a review, with `snap` from §3 step 1. An output left
+by an earlier attempt is refused: read §9 before setting it aside. The last line
+records the version this attempt reviews; Codex repeats it in its review (§5.5).
 
 ```bash
+[ ! -e "$OUT" ] && [ ! -L "$OUT" ] || { echo "STOP: $OUT already exists" >&2; exit 1; }
 snap "$W" "$M/review-$N.md" > "$E/snap-before-$N.txt" || { echo "STOP: snapshot failed" >&2; exit 1; }
+echo "$(git -C "$W" rev-parse HEAD) snapshot $(cat "$E/snap-before-$N.txt")" > "$E/version-$N.txt"
 ```
 
 ### 5.3 Start Codex (first review; reuse the agent for later cycles)
@@ -297,7 +301,7 @@ herdr agent start lb-review --kind codex --pane "$P" -- \
 ### 5.4 Prompt
 
 ```bash
-herdr agent prompt lb-review "Read AGENTS.md, then $M/review-brief-$N.md, and do the review it describes. Write your review to $OUT and nothing else." --wait --timeout 900000
+herdr agent prompt lb-review "Read AGENTS.md, then $M/review-brief-$N.md, and do the review it describes. Write your review to $OUT and nothing else. Its Version line is: Version: $(cat "$E/version-$N.txt")" --wait --timeout 900000
 ```
 
 Codex reviews: correctness against the acceptance criteria, the hard rules in
@@ -311,6 +315,7 @@ evidence.
 ```markdown
 # Review N — <mission id>
 VERDICT: PASS | PASS_WITH_RESERVATIONS | CHANGES_REQUESTED | BLOCKED
+Version: <reviewed version, as given in the prompt or the brief>
 ## Findings
 - F<N>.<k> [blocker|major|minor] <file:line> — problem — expected fix
 ## AC check
@@ -325,13 +330,26 @@ VERDICT: PASS | PASS_WITH_RESERVATIONS | CHANGES_REQUESTED | BLOCKED
 
 ### 5.6 After the review
 
-First copy the review, unchanged. `-p` keeps its date for the `fresh` check below;
-`--update=none` never overwrites an earlier review, and `cmp` then reports the
-difference.
+Only when Codex has finished: `lb-review` is `idle` or `done`, or its pane is gone. A
+timeout of §5.4 or a `working`/`blocked` state is not the end (§5.7). Then check that
+the review is complete and names this attempt's version, and copy it unchanged. `-p`
+keeps its date for the `fresh` check below; `--update=none` never overwrites an earlier
+review, and `cmp` then reports the difference.
 
 ```bash
+review_ok() {  # review_ok <file>: one verdict, this version, every section, text after the last heading
+  local h
+  for h in Findings 'AC check' 'Commands run' 'Not checked' Reservations; do
+    grep -qx "## $h" "$1" || return 1
+  done
+  [ "$(grep -cxE 'VERDICT: (PASS|PASS_WITH_RESERVATIONS|CHANGES_REQUESTED|BLOCKED)' "$1")" = 1 ] \
+    && [ -s "$E/version-$N.txt" ] \
+    && [ "$(grep '^Version: ' "$1")" = "Version: $(cat "$E/version-$N.txt")" ] \
+    && [[ $(grep -v '^[[:space:]]*$' "$1" | tail -n 1) != '## '* ]]
+}
+review_ok "$OUT" || { echo "STOP: review missing, incomplete or for another version" >&2; exit 1; }
 cp -p --update=none "$OUT" "$M/review-$N.md"; cmp "$OUT" "$M/review-$N.md" \
-  || { echo "STOP: review missing or not copied" >&2; exit 1; }
+  || { echo "STOP: review not copied" >&2; exit 1; }
 ```
 
 Then check:
@@ -355,7 +373,7 @@ git -C "$W" status --short
 - `blocked`: `herdr agent explain lb-review --format text` and
   `herdr agent read lb-review --source detection`; ask the user.
 - `unknown`: send nothing; one more `agent wait --timeout 60000`, then report.
-- If the review file is missing after `idle`, read the answer with
+- If the review file is missing or incomplete after `idle`, read the answer with
   `herdr agent read lb-review --source recent-unwrapped --lines 200` and ask Codex
   once to write the file.
 - End of mission: close only the panes this mission created
@@ -406,11 +424,14 @@ replies with the path, the verdict and the decisions needed.
 2. Re-check what it claims: `git worktree list`, `git -C "$W" status --short`,
    main-tree checksum, `herdr agent list`.
 3. Continue from **Next step**:
-   - `$OUT` or `review-N.md` exists and is newer than `review-brief-N.md` → process it
-     (§5.6; skip the copy if only `review-N.md` is left, `/tmp` does not survive a reboot).
-   - Reviewer alive and `working` → wait; do not resend.
-   - Reviewer gone, neither file → take a new snapshot, start Codex again (§5.3)
-     and send the same brief.
+   - Reviewer alive and `working` → wait; do not resend, do not read `$OUT` yet.
+     `blocked` or `unknown` → §5.7.
+   - Reviewer finished or gone, and `$OUT` or `review-N.md` is newer than
+     `review-brief-N.md` → process it (§5.6). `/tmp` does not survive a reboot: if only
+     `review-N.md` is left, set `OUT="$M/review-$N.md"` first, the same checks apply.
+   - Reviewer gone, and no review that passes the checks of §5.6 → set a leftover `$OUT`
+     aside (`mv -n "$OUT" "$OUT.$(date +%s)"`), take a new snapshot (§5.2), start Codex
+     again (§5.3) and send the same brief.
    - State contradicts reality (unknown changes, missing worktree) → stop and ask.
 4. Append a `resumed` line to the Log.
 
