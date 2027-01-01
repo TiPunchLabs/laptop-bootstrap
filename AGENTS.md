@@ -9,8 +9,10 @@ the user decides. Project context and the hard rules are in
 
 - Do the review described in the brief you are given
   (`docs/missions/<id>/review-brief-<N>.md`).
-- Write your review to the path the brief names (`review-<N>.md`), in the format
-  of `docs/agent-workflow.md` §5.5. That file is the only one you create or edit.
+- Write your review to the path the brief names
+  (`/tmp/codex-review/<id>-review-<N>.md`), in the format of `docs/agent-workflow.md`
+  §5.5. That file is the only one you create or edit, apart from temporary files in
+  `/tmp/codex-review/`. Claude Code copies it into the mission.
 - Judge from evidence: read the diff (`git diff HEAD`, untracked files listed in
   the brief), the code and the quoted outputs. Rerun read-only checks when they
   help, and list each one with its exit status. Say what you could not check.
@@ -20,7 +22,7 @@ the user decides. Project context and the hard rules are in
 
 - Never run anything against the real laptop: no `make play*`, no
   `ansible-playbook` other than `--syntax-check`, no `mise use/unuse/upgrade`,
-  no `sudo`, no edits outside this worktree.
+  no `sudo`, no edits in or outside this worktree (it is read-only for you).
 - Never read secrets: no `pass`, no `ansible-vault`, no `make vault-*`, no
   `bin/ansible-vault-pass.sh`, never print environment variables holding
   credentials. Ansible commands run with `ANSIBLE_VAULT_PASSWORD_FILE` already

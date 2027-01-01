@@ -5,7 +5,8 @@ implementer, Codex CLI as the independent reviewer and Herdr as the link between
 them. The hard rules (permission levels, secrets, tags) are in
 [`../CLAUDE.md`](../CLAUDE.md#agent-workflow-and-hard-rules) and apply throughout.
 
-Verified against herdr 0.9.1 and codex-cli 0.166.0 (2026-11-04). The installed
+Verified against herdr 0.9.1 and codex-cli 0.166.0 (2026-11-04); the start and
+permissions of §5 against herdr 0.9.5 and codex-cli 0.180.0 (2027-01-01). The installed
 binaries are the authority: check `herdr agent`, `herdr pane`, `codex --help`
 when a version changes.
 
@@ -14,7 +15,7 @@ when a version changes.
                            │   ▲
             review-brief-N │   │ review-N  (via Herdr, at most 3 reviews)
                            ▼   │
-                         Codex (read/verify only, writes review-N.md)
+                         Codex (read/verify only, writes only its review)
                            │
  user ◄── report.md ───────┘   decides: commit / PR / merge / apply to laptop
 ```
@@ -25,7 +26,7 @@ when a version changes.
 |---|---|---|
 | User (owner) | Gives the objective and any extra authorization; answers decisions; trust/permission prompts; applies to the laptop; merges | — |
 | Claude Code | Orchestrates: inspects, writes `mission.md`, implements in isolation, runs checks, briefs Codex, fixes, writes `report.md`, updates `BACKLOG.md` | Acts on the real laptop, reads secrets, answers an agent's permission prompt, commits/pushes/merges without authorization |
-| Codex | Independent review of the diff and the evidence against the acceptance criteria; may rerun read-only checks | Edits files other than its `review-N.md`, runs anything against the laptop, uses the network |
+| Codex | Independent review of the diff and the evidence against the acceptance criteria; may rerun read-only checks | Edits files other than its review in `/tmp/codex-review/` (§5), runs anything against the laptop, uses the network |
 
 Claude Code does not stop for routine choices. It stops and asks only for: a
 structural decision not covered by the objective, an action above its permission
@@ -40,7 +41,7 @@ the user authorizes a commit:
 docs/missions/<YYYY-MM-DD>-<slug>/
 ├── mission.md          objective, authorizations, acceptance criteria, plan, state (resume point)
 ├── review-brief-1.md   what Codex must review (Claude Code)
-├── review-1.md         Codex's review (Codex)
+├── review-1.md         Codex's review (written by Codex in /tmp, copied unchanged: §5.6)
 ├── review-brief-2.md / review-2.md …   correction cycles
 └── report.md           final report for the user (Claude Code)
 ```
@@ -208,7 +209,9 @@ a neighbouring one.
 Run from Claude Code's own Herdr pane (`test "$HERDR_ENV" = 1`), with the
 current directory at `$W`. `W` is the mission worktree (absolute), `M` the
 mission directory relative to `$W` (`docs/missions/<id>`), `E` the evidence
-directory, `D` the dummy vault password file (§4.1), `N` the review number.
+directory, `D` the dummy vault password file (§4.1), `N` the review number, and
+`OUT=/tmp/codex-review/${M##*/}-review-$N.md` the file Codex writes: it has no write
+access to the worktree, so Claude Code copies the review into the mission (§5.6).
 
 ### 5.1 Brief
 
@@ -218,7 +221,15 @@ Write `$M/review-brief-$N.md`:
 - acceptance criteria table with Claude Code's statuses and evidence;
 - checks Claude Code ran (command, exit status), and checks not run (why);
 - for N > 1: each previous finding and its resolution;
-- what to review (§5.4), the exact output path `$M/review-$N.md` and format (§5.5).
+- what to review (§5.4), the exact output path (the value of `$OUT`) and format (§5.5).
+
+Create the output folder, private to you:
+
+```bash
+O=/tmp/codex-review
+mkdir -p -m 700 "$O" && [ ! -L "$O" ] && [ -O "$O" ] && [ "$(stat -c %a "$O")" = 700 ] \
+  || { echo "STOP: $O is not a private folder of yours" >&2; exit 1; }
+```
 
 ### 5.2 Snapshot (protects the work under review)
 
@@ -244,32 +255,49 @@ herdr pane wait-output "$P" --regex '(?m)^env_dirty=[0-9]+$' --source recent-unw
 # --lines counts screen rows and a narrow pane wraps the prompt: read a wide window
 out=$(herdr pane read "$P" --source recent-unwrapped --lines 50) || stop "pane read failed"
 [ "$(grep -xE 'env_dirty=[0-9]+' <<<"$out")" = env_dirty=0 ] || stop "environment not clean or result ambiguous"
+# New profile name each time: Codex merges same-named profiles from its config files
+R=aw-review-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+[[ $R =~ ^aw-review-[0-9a-f]{8}$ ]] || stop "no profile name"
 herdr agent start lb-review --kind codex --pane "$P" -- \
-  -C "$W" --sandbox workspace-write --ask-for-approval on-request \
-  -c sandbox_workspace_write.network_access=false \
-  -c check_for_update_on_startup=false || stop "agent start failed"
+  -C "$W" -c check_for_update_on_startup=false \
+  --ask-for-approval on-request -c 'approvals_reviewer="user"' \
+  -c "default_permissions=\"$R\"" \
+  -c "permissions.$R.filesystem={\":root\"=\"read\",\"/tmp/codex-review\"=\"write\"}" \
+  -c "permissions.$R.network.enabled=false" \
+  -c 'shell_environment_policy.set.TMPDIR="/tmp/codex-review"' || stop "agent start failed"
 ```
 
 - On `STOP: environment not clean`, list the surviving variable names in a new
   pane or your own shell (`compgen -e | grep -E '…'`), never their values.
 
-- `workspace-write` makes only `$W` (plus `/tmp`) writable and keeps `.git`
-  read-only: Codex cannot stage or commit. Network is off for the session (the
-  global config enables it).
+- The permission profile lets Codex's commands read everything and write only
+  `/tmp/codex-review/` (also their `TMPDIR`). The worktree, `.git` and the mission
+  files are read-only: Codex cannot stage, commit, or change the sources, criteria
+  or report it judges. Network is off. A check that must write in the worktree
+  fails: it goes under "Not checked".
+- `approvals_reviewer="user"` sends every approval request to the user. Without it,
+  Codex 0.180.0 may have an agent answer them. Do not add `--sandbox`, `--add-dir`
+  or `--approve-for-me`.
+- These are the arguments `bin/aw herdr launch review --role reviewer --mission <id>
+  --dry-run -- -C "$W"` prints in the Agent Mission Workflow repository. That command needs a
+  mission in the pilot registry; the fixed arguments above do not. The only
+  difference: for a registered mission it also makes `<mission>/reviews/` writable,
+  which this procedure does not use. Compare the two when Codex or `bin/aw` changes.
 - The worktree is not direnv-allowed, so `.envrc` does not load there; the
   `unset` + `compgen` check covers variables inherited from the Herdr server.
 - Before the first prompt, read the screen
-  (`herdr agent read lb-review --source visible`). Herdr 0.9.1 reports Codex's
+  (`herdr agent read lb-review --source visible`). Herdr (0.9.1, 0.9.5) reports Codex's
   "Trust this folder?" dialog as `idle`, not `blocked`. Trust is saved per
   repository root; the owner trusted this repository on 2026-11-04, so its
   worktrees should not ask again. Any trust or approval request: ask the user,
   never answer it yourself.
-- If a flag is rejected, drop it and report it. Never widen permissions instead.
+- If a flag is rejected, stop and report it. Never start Codex without one of the
+  permission arguments: its defaults are wider.
 
 ### 5.4 Prompt
 
 ```bash
-herdr agent prompt lb-review "Read AGENTS.md, then $M/review-brief-$N.md, and do the review it describes. Write your review to $M/review-$N.md and nothing else." --wait --timeout 900000
+herdr agent prompt lb-review "Read AGENTS.md, then $M/review-brief-$N.md, and do the review it describes. Write your review to $OUT and nothing else." --wait --timeout 900000
 ```
 
 Codex reviews: correctness against the acceptance criteria, the hard rules in
@@ -278,7 +306,7 @@ Codex reviews: correctness against the acceptance criteria, the hard rules in
 (no needless abstraction or script), and whether every `VERIFIED` is backed by
 evidence.
 
-### 5.5 Review format (`review-N.md`)
+### 5.5 Review format
 
 ```markdown
 # Review N — <mission id>
@@ -296,6 +324,17 @@ VERDICT: PASS | PASS_WITH_RESERVATIONS | CHANGES_REQUESTED | BLOCKED
 ```
 
 ### 5.6 After the review
+
+First copy the review, unchanged. `-p` keeps its date for the `fresh` check below;
+`--update=none` never overwrites an earlier review, and `cmp` then reports the
+difference.
+
+```bash
+cp -p --update=none "$OUT" "$M/review-$N.md"; cmp "$OUT" "$M/review-$N.md" \
+  || { echo "STOP: review missing or not copied" >&2; exit 1; }
+```
+
+Then check:
 
 ```bash
 now=$(snap "$W" "$M/review-$N.md") || { echo "STOP: snapshot failed" >&2; exit 1; }
@@ -367,9 +406,10 @@ replies with the path, the verdict and the decisions needed.
 2. Re-check what it claims: `git worktree list`, `git -C "$W" status --short`,
    main-tree checksum, `herdr agent list`.
 3. Continue from **Next step**:
-   - `review-N.md` exists and is newer than `review-brief-N.md` → process it (§5.6).
+   - `$OUT` or `review-N.md` exists and is newer than `review-brief-N.md` → process it
+     (§5.6; skip the copy if only `review-N.md` is left, `/tmp` does not survive a reboot).
    - Reviewer alive and `working` → wait; do not resend.
-   - Reviewer gone, no `review-N.md` → take a new snapshot, start Codex again (§5.3)
+   - Reviewer gone, neither file → take a new snapshot, start Codex again (§5.3)
      and send the same brief.
    - State contradicts reality (unknown changes, missing worktree) → stop and ask.
 4. Append a `resumed` line to the Log.
