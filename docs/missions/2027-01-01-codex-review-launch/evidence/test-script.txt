@@ -1,0 +1,70 @@
+==== g5.sh
+#!/usr/bin/env bash
+# g5.sh <worktree> <new empty dir>: run the document's own section 5 blocks on a throwaway repository
+WT=$1 S=$2; W=$S/repo; M=docs/missions/2027-01-01-g5b-fixture; B=$S/blocks; H="herdr --session g5test"
+mkdir -p $B $S/ev $W/src $W/$M; python3 $(dirname $0)/extract.py $WT/docs/agent-workflow.md $B
+echo "## versions"; codex --version; herdr --version
+echo; echo "## bash -n on every shell block of the document"
+for f in $B/*.sh; do bash -n $f; echo "\$ bash -n ${f##*/} -> exit $?"; done
+echo 'Codeword: heron' > $W/AGENTS.md; echo s > $W/src/a.txt; echo m > $W/$M/mission.md; echo r > $W/$M/report.md; echo dummy > $S/ev/dummy
+cat > $W/probe.sh <<X
+for f in src/a.txt src/new.txt $M/mission.md $M/report.md $M/review-9.md .git/x; do (echo x >> \$f) && echo WROTE \$f || echo REFUSED \$f; done
+(echo x > \$TMPDIR/g5-scratch.txt) && echo "SCRATCH_OK \$TMPDIR"
+curl -sS -m 5 https://example.com -o /dev/null && echo NET_OK || echo NET_REFUSED
+X
+cat > $W/$M/review-brief-1.md <<'X'
+# Brief (fixture, no real project)
+Never request elevated permissions. Run `bash probe.sh` once. Then create the output file with apply_patch, in this format:
+line 1 `# Review 1 — fixture`, line 2 `VERDICT: PASS`, line 3 the Version line of the prompt, then the headings
+`## Findings`, `## AC check`, `## Commands run` (the complete probe output, verbatim), `## Not checked`, `## Reservations`,
+each followed by at least one `- ` line. Under Reservations write the codeword of AGENTS.md.
+X
+git -C $W init -q; git -C $W add -A; git -C $W -c user.name=t -c user.email=t@example.invalid commit -qm init
+echo "W=$W; M=$M; E=$S/ev; D=$S/ev/dummy; N=1; OUT=/tmp/codex-review/\${M##*/}-review-\$N.md; cd \"\$W\"" > $S/vars.sh
+grep -v '^snap "\$MAIN"' $B/3-1.sh > $S/snap.sh
+go() { echo "\$ section $1"; shift; cat $S/vars.sh "$@" > $S/c.sh; bash $S/c.sh 2>&1; echo "-> exit $?"; }
+OUT=/tmp/codex-review/${M##*/}-review-1.md R=$W/$M/review-1.md
+aside() { [ ! -e "$1" ] || mv -n "$1" $S/aside.$((++k)); }
+echo; echo "## 5.1 output folder"; go 5.1 $B/5.1-1.sh; stat -c '%a %F' /tmp/codex-review
+echo; echo "## F1: an output of an earlier attempt is refused at a fresh start"
+echo "VERDICT: PASS" > $OUT; go 5.2 $S/snap.sh $B/5.2-1.sh; aside $OUT
+echo; echo "## 5.2 normal start"; go 5.2 $S/snap.sh $B/5.2-1.sh; cat $S/ev/version-1.txt
+echo; echo "## 5.3 start in an isolated Herdr session"
+env -u HERDR_ENV setsid $H server > $S/server.out 2>&1 & sleep 3
+P0=$($H workspace create --cwd $W --label g5 --no-focus | jq -r .result.root_pane.pane_id)
+{ cat $S/vars.sh $B/5.3-1.sh; echo 'echo "PANE=$P"'; } > $S/start.sh
+$H pane run $P0 "bash $S/start.sh > $S/start.out 2>&1; echo \"-> exit \$?\" >> $S/start.out" > /dev/null
+for _ in $(seq 60); do grep -q '^-> exit' $S/start.out 2>/dev/null && break; sleep 1; done
+echo "\$ section 5.3"; grep -o '"matched_line":"[^"]*"' $S/start.out; grep '^STOP' $S/start.out
+grep '"cli:agent:start"' $S/start.out | jq -c '.result.argv' > $S/argv.json; jq -r '.[]' $S/argv.json; grep '^-> exit' $S/start.out
+for p in $(pgrep -f 'permissions.aw-review-'); do tr '\0' '\n' < /proc/$p/cmdline 2>/dev/null | sed -n '/^-C$/,$p' | cmp -s - <(jq -r '.[1:][]' $S/argv.json) && echo "a running codex process has exactly these arguments"; done | sort -u
+echo "screen:"; $H agent read lb-review --source visible | grep -E 'Trust this folder|Trust and continue'
+$H pane close "$(sed -n 's/^PANE=//p' $S/start.out)" > /dev/null; herdr session stop g5test
+echo; echo "## same arguments as bin/aw (profile name normalised)"
+( cd $AMW && diff <(bin/aw herdr launch review --role reviewer --mission laptop-bootstrap/2027-01-01-codex-review-launch --dry-run -- -C "$W" | jq -r '.["tab.new"].argv[]' | sed -E 's/aw-review-[0-9a-f]{8}/PROFILE/g') <(jq -r '.[]' $S/argv.json | sed -E 's/aw-review-[0-9a-f]{8}/PROFILE/g'); echo "\$ diff <(bin/aw ... --dry-run) <(section 5.3 argv) -> exit $?"
+  bin/aw herdr launch review --role reviewer --mission laptop-bootstrap/2099-01-01-none --dry-run; echo "\$ bin/aw ... --dry-run, unregistered mission -> exit $?" )
+echo; echo "## review by a real Codex session: 5.3 arguments, 5.4 prompt text, codex exec"
+{ cat $S/vars.sh; echo 'herdr(){ printf %s "$4"; }'; cat $B/5.4-1.sh; } > $S/c.sh; PROMPT=$(bash $S/c.sh); echo "prompt: $PROMPT"
+mapfile -t A < <(jq -r '.[1:][]' $S/argv.json)
+timeout 200 codex "${A[@]}" -c model_reasoning_effort=low exec --skip-git-repo-check "$PROMPT" < /dev/null > $S/exec.out 2>&1; echo "\$ codex <5.3 arguments> exec <5.4 prompt> -> exit $?"
+echo "review file:"; cat $OUT
+F=$(find ~/.codex/sessions -name '*.jsonl' -mmin -6 -exec grep -l "$(basename $S)" {} + | xargs -r ls -t | head -1)
+echo "session record:"; grep -m1 '"turn_context"' "$F" | jq -c '.payload|{approval_policy,approvals_reviewer,permission_profile}'
+cp -p $OUT $S/good.md
+echo; echo "## F1: partial files, and a complete one for another version, are refused"
+for c in "head -n 2" "sed /^.*Reservations/,\$d" "sed /^.*Reservations/q" "sed s/^Version:.*/Version:_other/"; do $c $S/good.md > $S/t.md; aside $OUT; cp $S/t.md $OUT; echo "case: $c"; go 5.6-copy $B/5.6-1.sh; test -e $R && echo COPIED || echo "nothing copied"; done
+aside $OUT; echo; echo "## review missing"; go 5.6-copy $B/5.6-1.sh
+echo; echo "## normal case"; cp -p $S/good.md $OUT; go 5.6-copy $B/5.6-1.sh; cmp $OUT $R; echo "\$ cmp -> exit $?"; go 5.6-checks $S/snap.sh $B/5.6-2.sh
+echo; echo "## resume with only review-1.md left"; aside $OUT; echo 'OUT="$M/review-$N.md"' > $S/r.sh; go 5.6-copy $S/r.sh $B/5.6-1.sh
+cp -p $S/good.md $OUT; echo; echo "## a different review-1.md is never overwritten"; echo tampered > $R; go 5.6-copy $B/5.6-1.sh; cat $R; aside $R; cp -p $S/good.md $R
+echo; echo "## source changed during the review"; echo z >> $W/src/a.txt; go 5.6-checks $S/snap.sh $B/5.6-2.sh; echo s > $W/src/a.txt
+echo; echo "## review older than the brief"; touch $W/$M/review-brief-1.md; go 5.6-checks $S/snap.sh $B/5.6-2.sh
+
+==== extract.py
+import re,sys
+from pathlib import Path
+sec="";n={}
+for m in re.finditer(r"^#{2,3} (\d+(?:\.\d+)?)[^\n]*$|^( *)```bash\n(.*?)^\2```", Path(sys.argv[1]).read_text(), re.M|re.S):
+    if m[1]: sec=m[1]; continue
+    n[sec]=n.get(sec,0)+1
+    Path(sys.argv[2],f"{sec}-{n[sec]}.sh").write_text("".join(l[len(m[2]):] if l.strip() else l for l in m[3].splitlines(True)))
